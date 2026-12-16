@@ -19,6 +19,9 @@ namespace
         std::string ammo;
         std::uint32_t loaded = 0;
         std::uint32_t capacity = 0;
+        std::uint32_t gunState = 0;
+        bool reloading = false;
+        std::uint32_t vetoes = 0;
     };
 }
 
@@ -42,10 +45,14 @@ namespace vreload
                 state.ammo = snap.ammoName;
                 state.loaded = snap.ammoCount;
                 state.capacity = snap.ammoCapacity;
+                state.gunState = _reloadSpike.lastGunState();
+                state.reloading = _reloadSpike.isReloading();
+                state.vetoes = _reloadSpike.vetoCount();
             },
             [](const VReloadState& state) -> nlohmann::json {
                 return { { "weapon",
-                    { { "equipped", state.hasWeapon }, { "name", state.weapon }, { "ammo", state.ammo }, { "loaded", state.loaded }, { "capacity", state.capacity } } } };
+                             { { "equipped", state.hasWeapon }, { "name", state.weapon }, { "ammo", state.ammo }, { "loaded", state.loaded }, { "capacity", state.capacity } } },
+                    { "reload", { { "gunState", state.gunState }, { "reloading", state.reloading }, { "vanillaRefillsVetoed", state.vetoes } } } };
             });
     }
 
@@ -64,6 +71,7 @@ namespace vreload
     void VReload::onGameSessionLoaded()
     {
         _ammoProbe.reset();
+        _reloadSpike.reset();
         _sessionReady = true;
         _framesSinceLoading = 0;
         _probeLoggedActive = false;
@@ -107,5 +115,6 @@ namespace vreload
         if (g_config.ammoLogEnabled) {
             _ammoProbe.onFrameUpdate(g_config.ammoLogIntervalSec);
         }
+        _reloadSpike.onFrameUpdate(AmmoProbe::read());
     }
 }

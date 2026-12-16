@@ -22,6 +22,14 @@ namespace vreload
         bool ammoLogEnabled = true;
         float ammoLogIntervalSec = 1.0f;
 
+        // Phase 1, the ammo-control spike
+        bool logGunState = true;
+        bool vetoVanillaReload = false;
+        static inline const input::InputBinding DEFAULT_EMPTY_MAG_BINDING{ .hand = input::Hand::Offhand, .type = input::ActivationType::LongPress, .button = vr::k_EButton_A };
+        static inline const input::InputBinding DEFAULT_FILL_MAG_BINDING{ .hand = input::Hand::Offhand, .type = input::ActivationType::DoublePress, .button = vr::k_EButton_A };
+        input::InputBinding emptyMagBinding = DEFAULT_EMPTY_MAG_BINDING;
+        input::InputBinding fillMagBinding = DEFAULT_FILL_MAG_BINDING;
+
     protected:
         virtual void loadConfigInternal(const toml::table& config) override;
     };

@@ -21,6 +21,18 @@ bAmmoLogEnabled = true
 fAmmoLogIntervalSec = 1.0
 
 
+# Phase 1 spike: log every change of the player's gun state (drawn, reloading, fire, ...).
+bLogGunState = true
+
+# Undo the vanilla reload's refill: the reload animation still plays, but the magazine keeps
+# the rounds it had when the reload started.
+bVetoVanillaReload = false
+
+# Debug: set the magazine to empty, or fill it from the ammo you carry, without reloading.
+kEmptyMagBinding = { hand = "offhand", type = "longpress", button = "a" }
+kFillMagBinding = { hand = "offhand", type = "doublepress", button = "a" }
+
+
 [Debug]
 
 # The level of log message to output; 2 - info (basic), 1 - debug (more logs), 0 - trace (A LOT of logs)
@@ -58,7 +70,7 @@ aDumpDataOnce = []
 # and a controller binding to enable/disable the overlay in-headset.
 # HUD placement: center, center-left, center-right, center-top, center-top-left, center-top-right.
 bDebugDrawEnabled = true
-kDebugDrawToggleBinding = { hand = "offhand", type = "longpress", button = "a" }
+kDebugDrawToggleBinding = { type = "none" }
 aDebugDrawDisabledChannels = []
 sDebugDrawHudPlacement = "center-top-left"
 
@@ -82,4 +94,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 1
+iVersion = 2

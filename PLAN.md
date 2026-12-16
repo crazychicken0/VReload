@@ -160,6 +160,12 @@ VReload.dll  (F4SE VR plugin, C++23, CommonLibF4-VR / F4VRCommonFramework)
 **Exit criterion:** the log shows the live ammo count changing as you shoot.
 
 ### Phase 1 — Ammo control spike (1–2 weeks) — *the go/no-go gate*
+- [x] **Spike code (`src/ReloadSpike.*`, untested in game):** logs each vanilla reload from
+      the player's gun state (`kReloading`, ActorState bits 15–18 on VR), with the buttons that
+      started it, the ms into the reload when the count refills, and its length. Offhand
+      long-press A empties the mag, double-press A fills it from carried ammo, both through
+      `Actor::SetCurrentAmmoCount` (VR: checked), falling back to writing the field.
+      `bVetoVanillaReload` puts the count back after a vanilla refill: the first, crude block.
 - [ ] Write the ammo counter from the plugin (a debug hotkey fills or empties the mag).
 - [ ] Block the vanilla reload for the equipped weapon and confirm nothing desyncs: the HUD
       ammo display, the inventory count, save/load, weapon swap.

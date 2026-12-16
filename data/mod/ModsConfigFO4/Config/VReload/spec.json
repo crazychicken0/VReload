@@ -28,7 +28,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Manual reloading for Fallout 4 VR. Early development: this build only logs the equipped weapon's loaded ammo."
+          "text": "Manual reloading for Fallout 4 VR. Early development: this build logs the loaded ammo and vanilla reloads, and tests setting the ammo count."
         }
       ]
     },
@@ -86,6 +86,36 @@
           "default": 1.0,
           "valueOptions": { "min": 0.0, "max": 10.0, "step": 0.5 },
           "storage": { "path": ["VReload", "fAmmoLogIntervalSec"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Log gun state",
+          "help": "Writes every change of the player's gun state (drawn, reloading, fire, ...) to VReload.log.",
+          "default": true,
+          "storage": { "path": ["VReload", "bLogGunState"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Veto vanilla reload",
+          "help": "Undoes the vanilla reload's refill: the animation plays, but the magazine keeps the rounds it had.",
+          "default": false,
+          "storage": { "path": ["VReload", "bVetoVanillaReload"] }
+        },
+        {
+          "type": "cf.inputBinding",
+          "text": "Empty magazine (debug)",
+          "help": "Sets the loaded ammo to 0 without reloading.",
+          "default": { "hand": "offhand", "type": "longpress", "button": "a" },
+          "storage": { "path": ["VReload", "kEmptyMagBinding"] }
+        },
+        {
+          "type": "cf.inputBinding",
+          "text": "Fill magazine (debug)",
+          "help": "Fills the magazine from the ammo you carry without reloading.",
+          "default": { "hand": "offhand", "type": "doublepress", "button": "a" },
+          "storage": { "path": ["VReload", "kFillMagBinding"] }
         }
       ]
     }
