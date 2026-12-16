@@ -24,9 +24,9 @@ namespace vreload
     public:
         enum class State : std::uint8_t
         {
-            Seated,     // a magazine is in the gun
-            Ejected,    // no magazine: the gun is empty
-            MagInHand,  // the offhand holds a magazine
+            Seated, // a magazine is in the gun
+            Ejected, // no magazine: the gun is empty
+            MagInHand, // the offhand holds a magazine
         };
 
         void onFrameUpdate(const AmmoSnapshot& snap, const ReloadSpike& spike);
@@ -36,6 +36,7 @@ namespace vreload
         {
             return _state;
         }
+
         [[nodiscard]] static const char* stateName(State state);
 
     private:

@@ -52,9 +52,11 @@ namespace vreload
                 state.manualState = ManualReload::stateName(_manualReload.state());
             },
             [](const VReloadState& state) -> nlohmann::json {
-                return { { "weapon",
-                             { { "equipped", state.hasWeapon }, { "name", state.weapon }, { "ammo", state.ammo }, { "loaded", state.loaded }, { "capacity", state.capacity } } },
-                    { "reload", { { "gunState", state.gunState }, { "reloading", state.reloading }, { "vanillaRefillsVetoed", state.vetoes }, { "manualReloadState", state.manualState } } } };
+                return {
+                    { "weapon", { { "equipped", state.hasWeapon }, { "name", state.weapon }, { "ammo", state.ammo }, { "loaded", state.loaded }, { "capacity", state.capacity } } },
+                    { "reload",
+                        { { "gunState", state.gunState }, { "reloading", state.reloading }, { "vanillaRefillsVetoed", state.vetoes }, { "manualReloadState", state.manualState } } }
+                };
             });
     }
 

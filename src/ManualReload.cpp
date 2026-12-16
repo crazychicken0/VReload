@@ -71,8 +71,12 @@ namespace vreload
 
         if (!managed || !game::isWeaponDrawn()) {
             updateSuppression(false, false);
-            _pouchSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) { return false; });
-            _magWellSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) { return false; });
+            _pouchSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) {
+                return false;
+            });
+            _magWellSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) {
+                return false;
+            });
             return;
         }
 
@@ -100,7 +104,9 @@ namespace vreload
         }
 
         // 2. grab: grip in the pouch zone
-        _pouchSphere.onFrameUpdate(game::getRootNode(), g_config.pouch, [&](const input::InputBinding&) { return grabFromPouch(snap); });
+        _pouchSphere.onFrameUpdate(game::getRootNode(), g_config.pouch, [&](const input::InputBinding&) {
+            return grabFromPouch(snap);
+        });
 
         // 3. insert at the mag well, or drop the magazine by letting go of grip elsewhere
         const auto& well = g_config.magWell;
@@ -117,7 +123,9 @@ namespace vreload
                 .showIcon = game::ActivationSphereVisibility::Never,
                 .config = &well,
             },
-            [](const input::InputBinding&) { return false; });
+            [](const input::InputBinding&) {
+                return false;
+            });
 
         if (_state == State::MagInHand) {
             if (isOffhandAtMagWell()) {
