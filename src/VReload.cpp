@@ -93,6 +93,7 @@ namespace vreload
     void VReload::onGameSessionUnloading()
     {
         _sessionReady = false;
+        _manualReload.onSessionUnloading();
         logger::info("Session unloading - ammo probe paused");
     }
 

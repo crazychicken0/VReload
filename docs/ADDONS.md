@@ -123,6 +123,16 @@ gun's space (`set by hand at [x, y, z] (weapon space)`); that is in the weapon n
 doesn't go in an add-on file as is. To turn it into a shape point, measure the shape in a NIF editor (NifSkope): the
 open end's vertex coordinates on the magazine shape are the value.
 
+## The visible magazine
+
+A magazine VReload knows (an add-on's or the built-in table's) is also **shown**: the gun's own magazine mesh is
+hidden while it's out of the gun, a copy of it falls out on an eject and lies on the floor a while, and a copy is held
+in the offhand from the pouch to the well. The same entry does it: no extra data. VReload shows and hides everything
+under the mount node's child that holds the measured shape, so a magazine whose rounds are a shape of their own goes
+with them. A gun with no entry reloads with an invisible magazine, as before.
+
+A skinned magazine mesh (one bound to bones) isn't copied, and the log says so; the gun's magazine is still hidden.
+
 ## Guns without magazines
 
 Guns that load single rounds (double-barrel shotgun, bolt-action pipe rifle, revolvers) and guns with drums or tubes
@@ -133,6 +143,6 @@ puts it. Their add-on format is to come; this section will say how when VReload 
 
 Each adds its per-gun data, and its section, here when it lands:
 
-- A visible magazine in the hand, and sliding it into the well along the gun's magazine axis (Phase 3).
+- Sliding the magazine into the well, and out of it, along the gun's magazine axis.
 - Chambering: racking the slide or the charging handle.
 - Per-round loading for shotguns, revolvers and bolt actions.

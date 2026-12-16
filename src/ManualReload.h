@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AmmoProbe.h"
+#include "MagazineVisuals.h"
 #include "vr/game/WandActivationSphere.h"
 
 namespace vreload
@@ -31,6 +32,9 @@ namespace vreload
 
         void onFrameUpdate(const AmmoSnapshot& snap, const ReloadSpike& spike);
         void reset();
+
+        // before a load, while the old world is still there: takes the magazines VReload made out of it
+        void onSessionUnloading();
 
         [[nodiscard]] State state() const
         {
@@ -78,6 +82,15 @@ namespace vreload
         input::Hand _suppressedReleaseHand = input::Hand::Primary;
         vr::EVRButtonId _suppressedReleaseButton = vr::k_EButton_Grip;
         bool _triggerSuppressed = false;
+
+        // the gun's magazine as it was last shown (hidden, the engine may not move it with the gun): where it sits in
+        // the weapon and where its open end is, for the weapon it was measured on
+        MagazineVisuals _visuals;
+        MagazineVisuals::GunMagazine _gunMagazine;
+        RE::NiPointer<RE::NiAVObject> _measuredMagazine;
+        MagazineVisuals::GunMagazine _measured;
+        RE::NiPoint3 _magEndInWeapon;
+        std::uint32_t _measuredFormId = 0;
 
         RE::NiPointer<RE::NiNode> _pouchAnchor;
         RE::NiPointer<RE::NiNode> _magWellAnchor;

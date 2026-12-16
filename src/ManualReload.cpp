@@ -99,6 +99,15 @@ namespace vreload
         // the framework resets every suppression on a load; forget ours to match
         _reloadButtonSuppressed = false;
         _triggerSuppressed = false;
+        _visuals.clear();
+        _gunMagazine = {};
+        _measuredMagazine.reset();
+        _measuredFormId = 0;
+    }
+
+    void ManualReload::onSessionUnloading()
+    {
+        _visuals.clear();
     }
 
     void ManualReload::setState(const State state)
@@ -122,6 +131,9 @@ namespace vreload
         // in a menu the buttons are the menu's (grip is its back button), and the gun still counts as drawn there
         if (!managed || !game::isWeaponDrawn() || isMenuOpen()) {
             updateSuppression(false, false);
+            // the gun gets its magazine back to show and the hand lets go; dropped magazines still fall
+            _gunMagazine = {};
+            _visuals.onFrameUpdate(_gunMagazine, true, false);
             _pouchSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) {
                 return false;
             });
@@ -134,6 +146,9 @@ namespace vreload
         // the game never sees its reload button, so it never plays its reload; and while the gun is empty it never sees
         // the trigger either, as a pull on an empty gun starts its auto-reload
         updateSuppression(true, snap.ammoCount == 0);
+
+        // the gun's magazine and its well this frame, before anything acts on them
+        auto* magWellAnchor = updateMagWellAnchor(snap);
 
         // 1. eject: the magazine release, which is the game's reload button, read here before the game would see it
         if (input::controllers().check(g_config.magReleaseBinding)) {
@@ -200,7 +215,6 @@ namespace vreload
 
         // 3. insert at the mag well, or drop the magazine by letting go of grip elsewhere
         const auto& well = g_config.magWell;
-        auto* magWellAnchor = updateMagWellAnchor(snap);
         _magWellSphere.onFrameUpdate(
             game::WandActivationSphere::Frame{
                 .enabled = _state == State::MagInHand && magWellAnchor != nullptr,
@@ -226,9 +240,12 @@ namespace vreload
             } else if (!input::controllers().isPressHeldDown(input::Hand::Offhand, vr::k_EButton_Grip)) {
                 logger::info("Manual reload: magazine dropped (grip released away from the mag well)");
                 input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Stop);
+                _visuals.dropFromHand();
                 setState(_stateBeforeGrab);
             }
         }
+
+        _visuals.onFrameUpdate(_gunMagazine, _state == State::Seated, _state == State::MagInHand);
     }
 
     void ManualReload::updateSuppression(const bool reloadButton, const bool trigger)
@@ -262,6 +279,7 @@ namespace vreload
         logger::info("Manual reload: eject ({}), {} rounds back to the ammo carried", why, snap.ammoCount);
         ReloadSpike::setLoadedAmmo(snap, 0, "eject");
         input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
+        _visuals.dropFromGun(_gunMagazine);
         setState(State::Ejected);
     }
 
@@ -341,6 +359,7 @@ namespace vreload
     {
         auto* weapon = game::getWeaponNode();
         if (!weapon) {
+            _gunMagazine = {};
             return nullptr;
         }
         RE::NiAVObject* magNode = nullptr;
@@ -374,6 +393,32 @@ namespace vreload
             const auto end = findMagazineEnd(magNode, magShape);
             if (end) {
                 magWellPoint = *end;
+            }
+        }
+
+        // the magazine to show and hide: all its shapes, under the child of the mount that holds the one measured.
+        // Measured while it shows; while hidden, from that measure, as the engine may leave a hidden object where it was
+        _gunMagazine = {};
+        if (magShape) {
+            auto* magazine = const_cast<RE::NiAVObject*>(magShape);
+            while (magazine->parent && magazine->parent != magNode) {
+                magazine = magazine->parent;
+            }
+            if (!magazine->parent) {
+                magazine = const_cast<RE::NiAVObject*>(magShape);
+            }
+            if (!_visuals.isHidden(magazine)) {
+                _measuredMagazine.reset(magazine);
+                _measuredFormId = snap.weaponFormId;
+                _measured.inWeapon = common::MatrixUtils::worldToLocalTransform(weapon->world, magazine->world);
+                _measured.centerInMagazine = common::MatrixUtils::worldToLocalPoint(magazine->world, magShape->worldBound.center);
+                _magEndInWeapon = common::MatrixUtils::worldToLocalPoint(weapon->world, magWellPoint);
+            } else if (_measuredMagazine.get() == magazine && _measuredFormId == snap.weaponFormId) {
+                magWellPoint = common::MatrixUtils::localToWorldPoint(weapon->world, _magEndInWeapon);
+            }
+            if (_measuredMagazine.get() == magazine) {
+                _gunMagazine = _measured;
+                _gunMagazine.object = magazine;
             }
         }
 

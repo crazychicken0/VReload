@@ -52,6 +52,7 @@ Behavior in the game is tested by hand, in the game.
 | **VReload**  | [src/VReload.h](src/VReload.h) / [.cpp](src/VReload.cpp)    | The mod class, the F4SE entry points, the head gesture, the devbench tool's description and state |
 | **Config** | [src/Config.h](src/Config.h) / [.cpp](src/Config.cpp) | The mod's TOML config through `ConfigBase` (global `g_config`), reloaded live      |
 | **ManualReload** | [src/ManualReload.h](src/ManualReload.h) / [.cpp](src/ManualReload.cpp) | The manual reload: eject, the hip pouch, the mag well and its placement |
+| **MagazineVisuals** | [src/MagazineVisuals.h](src/MagazineVisuals.h) / [.cpp](src/MagazineVisuals.cpp) | What the reload looks like: hides the gun's magazine while it's out, a copy in the offhand, copies that fall to the floor |
 | **Magazines** | [src/MagazineTable.h](src/MagazineTable.h), [src/MagazineAddons.h](src/MagazineAddons.h) / [.cpp](src/MagazineAddons.cpp) | Each magazine's open end, by shape name: the built-in vanilla table and add-on files |
 | **ReloadAnimBlock** | [src/ReloadAnimBlock.h](src/ReloadAnimBlock.h) / [.cpp](src/ReloadAnimBlock.cpp) | Drops the player's reload animation events while the manual reload runs |
 
