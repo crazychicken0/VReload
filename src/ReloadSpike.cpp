@@ -40,6 +40,13 @@ namespace vreload
         return (flags >> (REL::Module::IsVR() ? 15 : 14)) & 0xF;
     }
 
+    void ReloadSpike::syncCount()
+    {
+        const auto snap = AmmoProbe::read();
+        _lastCount = snap.ammoCount;
+        _lastWeaponFormId = snap.hasWeapon ? snap.weaponFormId : 0;
+    }
+
     void ReloadSpike::reset()
     {
         _reloading = false;
@@ -51,8 +58,10 @@ namespace vreload
         _holsteredCounts.clear();
     }
 
-    void ReloadSpike::onFrameUpdate(const AmmoSnapshot& snap)
+    void ReloadSpike::onFrameUpdate(const AmmoSnapshot& snap, const bool forceVeto)
     {
+        const bool veto = forceVeto || g_config.vetoVanillaReload;
+        _refillThisFrame = false;
         const auto gunState = readGunState();
         if (g_config.logGunState && gunState != _lastGunState) {
             logger::info("Gun state: {} -> {}", gunStateName(_lastGunState), gunStateName(gunState));
@@ -66,7 +75,8 @@ namespace vreload
             const auto it = _holsteredCounts.find(snap.weaponFormId);
             if (it != _holsteredCounts.end() && snap.ammoCount > it->second) {
                 logger::info("Re-equip refill: '{}' came back with {}, put away with {}", snap.weaponName, snap.ammoCount, it->second);
-                if (g_config.vetoVanillaReload) {
+                _refillThisFrame = true;
+                if (veto) {
                     ++_vetoCount;
                     setLoadedAmmo(snap, it->second, "veto of the re-equip refill");
                 }
@@ -92,7 +102,8 @@ namespace vreload
                     carriedAmmo(),
                     heldButtons());
                 _refillSeen = true;
-                if (g_config.vetoVanillaReload) {
+                _refillThisFrame = true;
+                if (veto) {
                     ++_vetoCount;
                     setLoadedAmmo(snap, _lastCount, "veto of the vanilla refill");
                 }

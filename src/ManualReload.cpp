@@ -1,0 +1,208 @@
+#include "ManualReload.h"
+
+#include "Config.h"
+#include "ReloadSpike.h"
+#include "core/common/MatrixUtils.h"
+#include "core/game/PlayerNodes.h"
+#include "vr/game/VRPlayerNodes.h"
+#include "vr/input/VRControllersHaptic.h"
+#include "vr/input/VRControllersSuppressor.h"
+
+namespace
+{
+    // the activation sphere mesh's radius at a scale of 1, as WandActivationSphere measures a zone
+    constexpr float SPHERE_BASE_RADIUS = 0.5f;
+
+    // the owner key of the buttons VReload takes from the game
+    constexpr std::string_view SUPPRESS_KEY = "VReload_ManualReload";
+
+    RE::NiNode* magWellParent()
+    {
+        // the weapon's own node puts the well where the gun is drawn; the primary wand is the fallback
+        if (auto* weapon = game::getWeaponNode()) {
+            return weapon;
+        }
+        return game::getPrimaryWandNode();
+    }
+}
+
+namespace vreload
+{
+    const char* ManualReload::stateName(const State state)
+    {
+        switch (state) {
+        case State::Seated:
+            return "seated";
+        case State::Ejected:
+            return "ejected";
+        case State::MagInHand:
+            return "mag in hand";
+        }
+        return "?";
+    }
+
+    void ManualReload::reset()
+    {
+        _state = State::Seated;
+        _stateBeforeGrab = State::Seated;
+        _weaponFormId = 0;
+        // the framework resets every suppression on a load; forget ours to match
+        _reloadButtonSuppressed = false;
+        _triggerSuppressed = false;
+    }
+
+    void ManualReload::setState(const State state)
+    {
+        if (state != _state) {
+            logger::info("Manual reload: {} -> {}", stateName(_state), stateName(state));
+            _state = state;
+        }
+    }
+
+    void ManualReload::onFrameUpdate(const AmmoSnapshot& snap, const ReloadSpike& spike)
+    {
+        const bool managed = g_config.manualReload && snap.hasWeapon && snap.ammoCapacity > 0;
+
+        // a weapon drawn keeps the count it was put away with (the spike's re-equip veto): an empty one has no magazine
+        if (snap.weaponFormId != _weaponFormId) {
+            _weaponFormId = snap.weaponFormId;
+            _state = snap.ammoCount == 0 ? State::Ejected : State::Seated;
+        }
+
+        if (!managed || !game::isWeaponDrawn()) {
+            updateSuppression(false, false);
+            _pouchSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) { return false; });
+            _magWellSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) { return false; });
+            return;
+        }
+
+        // the game never sees its reload button, so it never plays its reload; and while the gun is empty it never sees
+        // the trigger either, as a pull on an empty gun starts its auto-reload
+        updateSuppression(true, snap.ammoCount == 0);
+
+        // 1. eject: the magazine release, which is the game's reload button, read here before the game would see it
+        if (input::controllers().check(g_config.magReleaseBinding)) {
+            if (_state == State::Seated) {
+                eject(snap, "magazine release");
+            } else {
+                input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
+            }
+        }
+        // a dry fire: the trigger on an empty gun, which the game doesn't see
+        if (snap.ammoCount == 0 && input::controllers().isPressed(input::Hand::Primary, vr::k_EButton_SteamVR_Trigger)) {
+            logger::info("Manual reload: dry fire (state {})", stateName(_state));
+            input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
+        }
+        // a refill the game still made (another input reloaded): the spike undid it; if it is the reload button we
+        // didn't suppress, the log says so
+        if (spike.vanillaRefillThisFrame()) {
+            logger::warn("Manual reload: the game reloaded through an input VReload doesn't block (refill vetoed); check kMagReleaseBinding");
+        }
+
+        // 2. grab: grip in the pouch zone
+        _pouchSphere.onFrameUpdate(game::getRootNode(), g_config.pouch, [&](const input::InputBinding&) { return grabFromPouch(snap); });
+
+        // 3. insert at the mag well, or drop the magazine by letting go of grip elsewhere
+        const auto& well = g_config.magWell;
+        _magWellSphere.onFrameUpdate(
+            game::WandActivationSphere::Frame{
+                .enabled = _state == State::MagInHand,
+                .node = magWellParent(),
+                .zone = well.zoneFor(game::isInPowerArmor()),
+                .bindings = {},
+                .entryHaptic = std::nullopt,
+                .showSphere = well.showSphere,
+                .sphereStyle = &well.sphereStyle,
+                .sphereOrientation = well.sphereOrientation,
+                .showIcon = game::ActivationSphereVisibility::Never,
+                .config = &well,
+            },
+            [](const input::InputBinding&) { return false; });
+
+        if (_state == State::MagInHand) {
+            if (isOffhandAtMagWell()) {
+                seat(snap);
+            } else if (!input::controllers().isPressHeldDown(input::Hand::Offhand, vr::k_EButton_Grip)) {
+                logger::info("Manual reload: magazine dropped (grip released away from the mag well)");
+                input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Stop);
+                setState(_stateBeforeGrab);
+            }
+        }
+    }
+
+    void ManualReload::updateSuppression(const bool reloadButton, const bool trigger)
+    {
+        const auto& release = g_config.magReleaseBinding;
+        const bool releaseUsable = release.type != input::ActivationType::Disabled;
+        if (reloadButton && releaseUsable) {
+            if (!_reloadButtonSuppressed) {
+                input::suppressor().suppress(SUPPRESS_KEY, release.hand, release.button);
+                _reloadButtonSuppressed = true;
+                _suppressedReleaseHand = release.hand;
+                _suppressedReleaseButton = release.button;
+            }
+        } else if (_reloadButtonSuppressed) {
+            input::suppressor().release(SUPPRESS_KEY, _suppressedReleaseHand, _suppressedReleaseButton);
+            _reloadButtonSuppressed = false;
+        }
+
+        if (trigger != _triggerSuppressed) {
+            if (trigger) {
+                input::suppressor().suppress(SUPPRESS_KEY, input::Hand::Primary, vr::k_EButton_SteamVR_Trigger);
+            } else {
+                input::suppressor().release(SUPPRESS_KEY, input::Hand::Primary, vr::k_EButton_SteamVR_Trigger);
+            }
+            _triggerSuppressed = trigger;
+        }
+    }
+
+    void ManualReload::eject(const AmmoSnapshot& snap, const std::string_view why)
+    {
+        logger::info("Manual reload: eject ({}), {} rounds back to the ammo carried", why, snap.ammoCount);
+        ReloadSpike::setLoadedAmmo(snap, 0, "eject");
+        input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
+        setState(State::Ejected);
+    }
+
+    bool ManualReload::grabFromPouch(const AmmoSnapshot& snap)
+    {
+        if (_state == State::MagInHand) {
+            return false;
+        }
+        const auto carried = ReloadSpike::carriedAmmo();
+        // the spare rounds: those carried and not loaded
+        const auto spare = carried > snap.ammoCount ? carried - snap.ammoCount : 0;
+        if (spare == 0) {
+            logger::info("Manual reload: pouch empty (carried={}, loaded={})", carried, snap.ammoCount);
+            input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Error);
+            return false;
+        }
+        logger::info("Manual reload: magazine taken from the pouch (spare rounds {})", spare);
+        _stateBeforeGrab = _state;
+        setState(State::MagInHand);
+        return true;
+    }
+
+    void ManualReload::seat(const AmmoSnapshot& snap)
+    {
+        const auto fill = (std::min)(snap.ammoCapacity, ReloadSpike::carriedAmmo());
+        ReloadSpike::setLoadedAmmo(snap, fill, "magazine seated");
+        input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Success);
+        input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
+        setState(State::Seated);
+    }
+
+    bool ManualReload::isOffhandAtMagWell()
+    {
+        const auto* parent = magWellParent();
+        const auto* offhand = game::getOffhandWandNode();
+        if (!parent || !offhand) {
+            return false;
+        }
+        const auto& zone = g_config.magWell.zoneFor(game::isInPowerArmor());
+        const auto center = common::MatrixUtils::localToWorldPoint(parent->world, zone.translate);
+        const float radius = zone.scale * parent->world.scale * SPHERE_BASE_RADIUS;
+        const auto delta = offhand->world.translate - center;
+        return delta.x * delta.x + delta.y * delta.y + delta.z * delta.z <= radius * radius;
+    }
+}

@@ -22,6 +22,7 @@ namespace
         std::uint32_t gunState = 0;
         bool reloading = false;
         std::uint32_t vetoes = 0;
+        std::string manualState;
     };
 }
 
@@ -48,11 +49,12 @@ namespace vreload
                 state.gunState = _reloadSpike.lastGunState();
                 state.reloading = _reloadSpike.isReloading();
                 state.vetoes = _reloadSpike.vetoCount();
+                state.manualState = ManualReload::stateName(_manualReload.state());
             },
             [](const VReloadState& state) -> nlohmann::json {
                 return { { "weapon",
                              { { "equipped", state.hasWeapon }, { "name", state.weapon }, { "ammo", state.ammo }, { "loaded", state.loaded }, { "capacity", state.capacity } } },
-                    { "reload", { { "gunState", state.gunState }, { "reloading", state.reloading }, { "vanillaRefillsVetoed", state.vetoes } } } };
+                    { "reload", { { "gunState", state.gunState }, { "reloading", state.reloading }, { "vanillaRefillsVetoed", state.vetoes }, { "manualReloadState", state.manualState } } } };
             });
     }
 
@@ -72,6 +74,7 @@ namespace vreload
     {
         _ammoProbe.reset();
         _reloadSpike.reset();
+        _manualReload.reset();
         _sessionReady = true;
         _framesSinceLoading = 0;
         _probeLoggedActive = false;
@@ -115,6 +118,10 @@ namespace vreload
         if (g_config.ammoLogEnabled) {
             _ammoProbe.onFrameUpdate(g_config.ammoLogIntervalSec);
         }
-        _reloadSpike.onFrameUpdate(AmmoProbe::read());
+        // the spike vetoes every refill the game makes while the manual reload is on; then the manual reload runs on the
+        // count the veto left, and the spike takes whatever it set as VReload's own
+        _reloadSpike.onFrameUpdate(AmmoProbe::read(), g_config.manualReload);
+        _manualReload.onFrameUpdate(AmmoProbe::read(), _reloadSpike);
+        _reloadSpike.syncCount();
     }
 }

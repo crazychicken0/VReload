@@ -73,6 +73,50 @@
         {
           "type": "switcher",
           "valueType": "bool",
+          "text": "Manual reload",
+          "help": "The reload button releases the magazine; take a new one from the pouch at your hip and bring it to the gun. The game's reload never runs.",
+          "default": true,
+          "storage": { "path": ["VReload", "bManualReload"] }
+        },
+        {
+          "type": "cf.inputBinding",
+          "text": "Magazine release",
+          "help": "The button the game reloads with. Keep it on that button, or the game's reload still runs.",
+          "default": { "hand": "primary", "type": "press", "button": "grip" },
+          "storage": { "path": ["VReload", "kMagReleaseBinding"] }
+        },
+        {
+          "type": "cf.activationSphere",
+          "text": "Ammo pouch",
+          "help": "Reach the offhand to your hip and squeeze grip to take a magazine.",
+          "storage": { "path": ["VReload_Pouch"] },
+          "keys": {
+            "kPrimaryBinding": { "text": "Grab", "default": { "hand": "offhand", "type": "press", "button": "grip", "suppress": true } },
+            "kSecondaryBinding": { "text": "Second", "default": { "type": "none" } },
+            "tZone": {
+              "default": { "pos": [-12.0, 2.0, 68.0], "scale": 20.0 },
+              "valueOptions": { "position": { "step": 0.5 }, "rotation": false, "scale": { "min": 4, "max": 40, "step": 0.5 } }
+            },
+            "sShowIcon": { "default": "wheninside" },
+            "sShowSphere": { "default": "always" }
+          }
+        },
+        {
+          "type": "cf.activationSphere",
+          "text": "Mag well",
+          "help": "Where on the gun the magazine goes in.",
+          "storage": { "path": ["VReload_MagWell"] },
+          "keys": {
+            "tZone": {
+              "default": { "pos": [0.0, 0.0, -6.0], "scale": 14.0 },
+              "valueOptions": { "position": { "step": 0.5 }, "rotation": false, "scale": { "min": 4, "max": 40, "step": 0.5 } }
+            },
+            "sShowSphere": { "default": "always" }
+          }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
           "text": "Log loaded ammo",
           "help": "Writes the equipped weapon's loaded ammo to VReload.log when it changes.",
           "default": true,

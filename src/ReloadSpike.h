@@ -18,7 +18,8 @@ namespace vreload
     class ReloadSpike
     {
     public:
-        void onFrameUpdate(const AmmoSnapshot& snap);
+        // forceVeto: veto every refill the game makes, whatever bVetoVanillaReload says (manual reload on)
+        void onFrameUpdate(const AmmoSnapshot& snap, bool forceVeto = false);
         void reset();
 
         // the game's gun state of the player (RE::GUN_STATE), read the VR way; for logs and devbench
@@ -34,6 +35,22 @@ namespace vreload
             return _reloading;
         }
 
+        // whether the game refilled the magazine this frame (a vanilla reload, or a re-equip): VReload undid it if vetoing
+        [[nodiscard]] bool vanillaRefillThisFrame() const
+        {
+            return _refillThisFrame;
+        }
+
+        // takes the current count as VReload's own, after something else of VReload's set it this frame, so the next
+        // frame doesn't take a rise for the game's refill
+        void syncCount();
+
+        // sets the loaded rounds of the equipped weapon and checks it took; logs why
+        static void setLoadedAmmo(const AmmoSnapshot& snap, std::uint32_t count, std::string_view why);
+
+        // the rounds of the equipped ammo the player carries, the loaded ones included
+        [[nodiscard]] static std::uint32_t carriedAmmo();
+
         [[nodiscard]] std::uint32_t vetoCount() const
         {
             return _vetoCount;
@@ -43,10 +60,6 @@ namespace vreload
         void onReloadStarted(const AmmoSnapshot& snap);
         void onReloadEnded(const AmmoSnapshot& snap);
         void handleDebugBindings(const AmmoSnapshot& snap);
-        void setLoadedAmmo(const AmmoSnapshot& snap, std::uint32_t count, std::string_view why);
-
-        // the rounds of the equipped ammo the player carries, the loaded ones included
-        [[nodiscard]] static std::uint32_t carriedAmmo();
         [[nodiscard]] static std::string heldButtons();
 
         bool _reloading = false;
@@ -54,6 +67,7 @@ namespace vreload
         std::uint32_t _countAtReloadStart = 0;
         std::uint32_t _lastCount = 0;
         bool _refillSeen = false;
+        bool _refillThisFrame = false;
         std::uint32_t _vetoCount = 0;
         std::uint32_t _lastGunState = 0;
         std::chrono::steady_clock::time_point _lastGunStateChange;

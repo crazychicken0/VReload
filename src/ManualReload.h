@@ -1,0 +1,64 @@
+#pragma once
+
+#include "AmmoProbe.h"
+#include "vr/game/WandActivationSphere.h"
+
+namespace vreload
+{
+    class ReloadSpike;
+
+    /**
+     * Phase 2: the invisible-magazine manual reload, on the equipped weapon.
+     *
+     * 1. Eject: the game's own reload input. Its refill is vetoed and the magazine is emptied instead, so whatever
+     *    button the game reloads with ejects (as does its auto-reload on an empty gun).
+     * 2. Grab: the offhand squeezes grip in the ammo pouch zone, a sphere on the body; with no spare ammo it buzzes.
+     * 3. Insert: the offhand, holding the magazine, reaches the mag well, a zone on the weapon: the magazine fills
+     *    from the ammo carried. Releasing grip anywhere else drops the magazine back.
+     *
+     * Rounds in an ejected magazine go back to the ammo carried (the loaded rounds are a part of that count).
+     * Game thread only.
+     */
+    class ManualReload
+    {
+    public:
+        enum class State : std::uint8_t
+        {
+            Seated,     // a magazine is in the gun
+            Ejected,    // no magazine: the gun is empty
+            MagInHand,  // the offhand holds a magazine
+        };
+
+        void onFrameUpdate(const AmmoSnapshot& snap, const ReloadSpike& spike);
+        void reset();
+
+        [[nodiscard]] State state() const
+        {
+            return _state;
+        }
+        [[nodiscard]] static const char* stateName(State state);
+
+    private:
+        void eject(const AmmoSnapshot& snap, std::string_view why);
+        bool grabFromPouch(const AmmoSnapshot& snap);
+        void seat(const AmmoSnapshot& snap);
+        void setState(State state);
+        // takes the reload button (the magazine release) and, on an empty gun, the trigger from the game, or gives them back
+        void updateSuppression(bool reloadButton, bool trigger);
+
+        // whether the offhand wand is inside the mag well this frame, which the well's config places on the weapon
+        [[nodiscard]] static bool isOffhandAtMagWell();
+
+        State _state = State::Seated;
+        State _stateBeforeGrab = State::Seated;
+        std::uint32_t _weaponFormId = 0;
+
+        bool _reloadButtonSuppressed = false;
+        input::Hand _suppressedReleaseHand = input::Hand::Primary;
+        vr::EVRButtonId _suppressedReleaseButton = vr::k_EButton_Grip;
+        bool _triggerSuppressed = false;
+
+        game::WandActivationSphere _pouchSphere{ "VReload_Pouch" };
+        game::WandActivationSphere _magWellSphere{ "VReload_MagWell" };
+    };
+}

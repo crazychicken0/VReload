@@ -2,6 +2,7 @@
 
 #include "AmmoProbe.h"
 #include "Config.h"
+#include "ManualReload.h"
 #include "ReloadSpike.h"
 #include "core/ModBase.h"
 #include "core/game/GameMenusHandler.h"
@@ -38,6 +39,7 @@ namespace vreload
         // Phase 0: logs the equipped weapon's loaded ammo
         AmmoProbe _ammoProbe;
         ReloadSpike _reloadSpike;
+        ManualReload _manualReload;
     };
 
     // The mod's one instance: constructing it makes it ModBase::get(), which the F4SE exports call

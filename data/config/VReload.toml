@@ -33,6 +33,36 @@ kEmptyMagBinding = { hand = "offhand", type = "longpress", button = "a" }
 kFillMagBinding = { hand = "offhand", type = "doublepress", button = "a" }
 
 
+# Manual reload: the game's reload button releases the magazine, the offhand takes a new one from the
+# ammo pouch (squeeze grip there), and brings it to the mag well on the gun. The game's own reload,
+# and its animation, never runs: VReload takes the reload button from the game, and the trigger
+# while the gun is empty, so a pull on an empty gun clicks instead of reloading.
+bManualReload = true
+
+# The magazine release: the button the game reloads with. Keep it on that button, or the game's
+# reload still runs (VReload then undoes its refill and logs a warning).
+kMagReleaseBinding = { hand = "primary", type = "press", button = "grip" }
+
+
+# The ammo pouch: a zone at your off-side hip, measured from your feet. pos = [right, forward, up]
+# in game units (one is about 1.4 cm), scale is its diameter. Shown while you tune it.
+[VReload_Pouch]
+tZone = { pos = [-12.0, 2.0, 68.0], scale = 20.0 }
+kPrimaryBinding = { hand = "offhand", type = "press", button = "grip", suppress = true }
+kSecondaryBinding = { type = "none" }
+sEntryHaptic = "Tick"
+sPrimaryHaptic = "DoubleClick"
+sShowSphere = "always"
+sShowIcon = "wheninside"
+
+
+# The mag well: a zone on the gun, measured from the weapon node, that the hand holding a
+# magazine reaches into. Shown while a magazine is in your hand.
+[VReload_MagWell]
+tZone = { pos = [0.0, 0.0, -6.0], scale = 14.0 }
+sShowSphere = "always"
+
+
 [Debug]
 
 # The level of log message to output; 2 - info (basic), 1 - debug (more logs), 0 - trace (A LOT of logs)
@@ -94,4 +124,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 2
+iVersion = 3

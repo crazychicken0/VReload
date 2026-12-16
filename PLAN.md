@@ -205,6 +205,17 @@ VReload.dll  (F4SE VR plugin, C++23, CommonLibF4-VR / F4VRCommonFramework)
 no side effects. If this fails, re-scope to "faster/gesture-triggered vanilla reload".
 
 ### Phase 2 — Hands and zones (2–3 weeks)
+- [x] **First build (`src/ManualReload.*`, untested in game):** the game's reload button
+      (default primary grip) is the magazine release. VReload takes it from the game with
+      the framework's input suppression, so the vanilla reload and its animation never start.
+      While the gun is empty, it also takes the trigger, since a pull on an empty gun starts the
+      auto-reload, and plays a dry-fire tick. The ammo pouch is an activation sphere at the
+      off-side hip, measured from the player's root node, where offhand grip takes a magazine
+      (an error buzz with no spare rounds). The mag well is a zone on the weapon node: the
+      offhand holding a mag reaching it seats the mag, filling min(capacity, carried). Letting
+      go of grip elsewhere drops the mag. The refill veto stays on as a safety net, and it
+      logs a warning if the game still reloads (wrong button). Left-handed mirroring is not
+      done yet.
 - [ ] Get hand transforms (VR wand nodes; through FRIK if loaded).
 - [ ] Debug-draw the zones: a small mesh or particle at the pouch and mag-well positions.
 - [ ] Read buttons and send haptics through F4SEVR's OpenVR hooks.
