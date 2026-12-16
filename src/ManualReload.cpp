@@ -26,6 +26,37 @@ namespace
     // where the well is put on a weapon whose mesh names none of them: under the weapon node's origin, in its space
     const RE::NiPoint3 FALLBACK_MAG_WELL_OFFSET{ 0.0f, 0.0f, -6.0f };
 
+    // the longest a magazine is taken to be, in the weapon's units: a bound larger than that is not the magazine's alone
+    constexpr float MAX_MAG_LENGTH = 9.0f;
+
+    // logs the objects under the magazine's node, a line each, with their positions and bounds in the weapon's space:
+    // which way the magazine runs, to place the well on a weapon where below is wrong
+    void logMagazineMesh(const RE::NiAVObject* weapon, const RE::NiAVObject* object, const int depth = 0)
+    {
+        if (!object || depth > 8) {
+            return;
+        }
+        const auto p = common::MatrixUtils::worldToLocalPoint(weapon->world, object->world.translate);
+        const auto c = common::MatrixUtils::worldToLocalPoint(weapon->world, object->worldBound.center);
+        logger::info("  {:{}}{} {} at [{:.1f}, {:.1f}, {:.1f}], bound [{:.1f}, {:.1f}, {:.1f}] r {:.1f}",
+            "",
+            depth * 2,
+            object->name.c_str(),
+            const_cast<RE::NiAVObject*>(object)->IsNode() ? "node" : "shape",
+            p.x,
+            p.y,
+            p.z,
+            c.x,
+            c.y,
+            c.z,
+            object->worldBound.fRadius);
+        if (const auto* node = const_cast<RE::NiAVObject*>(object)->IsNode()) {
+            for (const auto& child : node->children) {
+                logMagazineMesh(weapon, child.get(), depth + 1);
+            }
+        }
+    }
+
     // logs the nodes of the weapon's mesh, a line each, indented by depth: the names to look for on a weapon whose
     // magazine is not found
     void logWeaponNodes(const RE::NiAVObject* object, const int depth = 0)
@@ -316,17 +347,17 @@ namespace vreload
         }
 
         // the node is the magazine's mount, its top, inside the gun (in the grip, on a pistol): the magazine goes in at
-        // its other end, as far past the mount as the mount is from the center of the magazine's mesh
+        // its other end, below the mount by its length, which the mesh's bound radius gives (the bound is centered on
+        // the mount, so it gives no direction: magazines go in from below the gun)
         RE::NiPoint3 magWellPoint;
         bool magEndFound = false;
+        float magLength = 0.0f;
         if (magNode) {
-            const auto& mount = magNode->world.translate;
-            const auto& bound = magNode->worldBound;
-            const auto toCenter = bound.center - mount;
-            const float distance = std::sqrt(toCenter.x * toCenter.x + toCenter.y * toCenter.y + toCenter.z * toCenter.z);
-            // a bound that is unset or not around the mount is not the magazine's
-            magEndFound = bound.fRadius > 0.5f && bound.fRadius < 40.0f && distance > 0.5f && distance < 40.0f;
-            magWellPoint = magEndFound ? mount + toCenter * 2.0f : mount;
+            const float radius = magNode->worldBound.fRadius / (std::max)(weapon->world.scale, 0.001f);
+            magEndFound = radius > 1.0f && radius < 40.0f;
+            magLength = magEndFound ? (std::min)(radius, MAX_MAG_LENGTH) : 0.0f;
+            const auto mountLocal = common::MatrixUtils::worldToLocalPoint(weapon->world, magNode->world.translate);
+            magWellPoint = common::MatrixUtils::localToWorldPoint(weapon->world, mountLocal + RE::NiPoint3(0.0f, 0.0f, -magLength));
         } else {
             magWellPoint = common::MatrixUtils::localToWorldPoint(weapon->world, FALLBACK_MAG_WELL_OFFSET);
         }
@@ -338,19 +369,20 @@ namespace vreload
             if (magNode) {
                 const auto local = common::MatrixUtils::worldToLocalPoint(weapon->world, magWellPoint);
                 const auto mountLocal = common::MatrixUtils::worldToLocalPoint(weapon->world, magNode->world.translate);
-                logger::info(
-                    "Manual reload: '{}' magazine at its mesh's '{}' node, mount [{:.1f}, {:.1f}, {:.1f}], bound radius {:.1f}; mag well {} at [{:.1f}, {:.1f}, "
-                    "{:.1f}] (weapon space)",
+                logger::info("Manual reload: '{}' magazine at its mesh's '{}' node, mount [{:.1f}, {:.1f}, {:.1f}], bound radius {:.1f}; mag well {} {:.1f} below, at "
+                             "[{:.1f}, {:.1f}, {:.1f}] (weapon space). The magazine's mesh:",
                     snap.weaponName,
                     magNodeName,
                     mountLocal.x,
                     mountLocal.y,
                     mountLocal.z,
                     magNode->worldBound.fRadius,
-                    magEndFound ? "at the magazine's end" : "at the mount (no usable bound)",
+                    magEndFound ? "the magazine's length" : "at the mount (no usable bound),",
+                    magLength,
                     local.x,
                     local.y,
                     local.z);
+                logMagazineMesh(weapon, magNode);
             } else {
                 logger::warn("Manual reload: '{}' has no magazine node; the mag well is a guess under the weapon. Its nodes:", snap.weaponName);
                 logWeaponNodes(weapon);
