@@ -14,10 +14,25 @@ It is achievable because the hard foundations already exist:
 | Need | Exists? | Notes |
 |---|---|---|
 | Native code injection into FO4VR | Yes | F4SE VR (F4SEVR 0.6.x) for runtime 1.2.72 |
-| Modern C++ reverse-engineered SDK | Yes, partly | CommonLibF4 with VR support, plus ArthurHub's **F4VRCommonFramework** (MIT, 2025), the base that recent FRIK builds use |
+| Modern C++ reverse-engineered SDK | Yes | ArthurHub's **FO4-CommonFramework** (formerly F4VRCommonFramework; GPL-3.0 with a modding exception) on **FO4-CommonLib**, the base that recent FRIK builds use |
 | Hand/controller tracking, body IK | Yes | **FRIK** (rollingrock / ArthurHub), open source; also owns weapon offsets |
-| Precedent for physical VR interaction | Yes | FRIK's two-handed grip, Virtual Holsters, Skyrim VR's HIGGS/PLANCK |
-| Existing manual-reload mod for VR | **No** | Flat-screen "manual reload" and BCR mods are Papyrus or animation based. BCR is reported not to work in FO4VR. **This is a gap, which is why people request it.** |
+| Physics hands, weapon grips | Yes | **ROCK** (brunocatani, RPS Suite, 2026): HIGGS-style physical hands, grabbing, and weapon grips that follow the animation. GPL, on GitHub. |
+| Animated reload hands | Yes | **PAPER** (same author, RPS Suite, 2026): the hands follow the weapon's *vanilla reload animation*, plus bolt/lever cycling and hammer cocking. It exposes reload stages through the "RPS SDK". **It does not do manual reloads: the reload is still button-triggered and animation-driven.** |
+| Existing manual-reload mod for VR | **Not released (as of Dec 2026)** | "Virtual Reloads" is referenced as upcoming by Virtual Holsters' changelog and PAPER's page, and PAPER says it will work alongside it. Its author, features and status are unconfirmed. Flat-screen "manual reload" and BCR mods don't apply; BCR is reported not to work in FO4VR. |
+
+### The landscape changes the plan
+The user's own mod list already runs FRIK + ROCK + PAPER, which is likely what VReload's
+players will run. So:
+1. **Integrate, don't compete.** VReload should get hand transforms and grab state from ROCK
+   where it's present, and use PAPER's RPS SDK reload stages instead of hooking the same
+   things. When it's installed, PAPER animates a *vanilla* reload, but VReload replaces that
+   reload, so per-weapon either VReload or PAPER owns the reload. That needs a handshake
+   (open question 5).
+2. **Watch "Virtual Reloads."** If it ships and does mag-in-hand reloading, VReload's reason
+   to exist narrows to what it doesn't cover. Check its status before Phase 2. Until then,
+   Phases 0–1 (ammo control) are useful either way.
+3. **Read ROCK's and PAPER's source** (GPL, brunocatani on GitHub) before writing hand or
+   grab code. They've already solved hand-node access on top of FRIK.
 
 ### Why it's hard
 1. **The engine has no "magazine" object.** The ammo in a weapon is just a counter on the
@@ -103,9 +118,9 @@ VReload.dll  (F4SE VR plugin, C++23, CommonLibF4-VR / F4VRCommonFramework)
 ## 4. Phased plan
 
 ### Phase 0 — Toolchain and "hello world" (1–2 weeks)
-- [ ] Set up the dev install: FO4VR 1.2.72 and F4SEVR are installed. Still to do: a Mod
-      Organizer 2 profile with FRIK, and Address Library for F4SE VR (`version-1-2-72-0.csv`
-      in `Data/F4SE/Plugins/`), which CommonLib's addresses need.
+- [x] Set up the dev install: FO4VR 1.2.72 + F4SEVR, and an MO2 profile with VR Address
+      Library, FRIK 0.79.1, ROCK 0.91 and PAPER 1.1. VReload is installed as its own MO2 mod,
+      and builds copy into it (`CMakeUserPresets.json`).
 - [x] Repo scaffold: CMake + vcpkg, with ArthurHub's FO4-CommonFramework (the renamed
       F4VRCommonFramework; it brings FO4-CommonLib) as a submodule, from its `mod-template`.
       The template's license is GPL-3.0-or-later.
@@ -199,10 +214,18 @@ Ship in this order and keep the vanilla fallback for anything not yet done:
 3. Where should the reload input be swallowed: the OpenVR layer or the game's input handler?
 4. Should leftover rounds in ejected mags be tracked per mag, as a "mag inventory"? That
    would be a v2 feature and needs save persistence.
+5. How do VReload and PAPER agree on who owns a weapon's reload? Options: VReload suppresses
+   the vanilla reload, so PAPER never sees one; or VReload talks to PAPER through the RPS SDK.
+   Ask the RPS Suite author (Discord) whether a "reload owned by another mod" hook exists or
+   is planned.
+6. What is "Virtual Reloads" (author, scope, release date)? Ask in the FO4VR modding Discords.
 
 ---
 
 ## Sources
+- ROCK and PAPER: Nexus mods 108881 and 108883; source at https://github.com/brunocatani
+- "Virtual Reloads": mentioned in Virtual Holsters' changelog and on PAPER's Nexus page
+- FO4-CommonFramework: https://github.com/ArthurHub/FO4-CommonFramework
 - FRIK source: https://github.com/rollingrock/Fallout-4-VR-Body
 - F4VRCommonFramework: https://github.com/ArthurHub/F4VRCommonFramework
 - CommonLibVR (lfrazer): https://github.com/lfrazer/CommonLibVR

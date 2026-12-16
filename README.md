@@ -16,9 +16,9 @@ Built on the [FO4 Common Framework](https://github.com/ArthurHub/FO4-CommonFrame
 
 ## Installation (dev builds)
 
-Copy `build/Release/VReload.dll` (and `.pdb`) to `Fallout 4 VR\Data\F4SE\Plugins\`, and the contents of `data/mod/` into
-`Fallout 4 VR\Data\`. Or set `POST_BUILD_COPY_PLUGIN` to `true` in `CMakeUserPresets.json` and every build copies them.
-Launch the game through `f4sevr_loader.exe`.
+With Mod Organizer 2: set `COPY_PLUGIN_BASE_PATH` in `CMakeUserPresets.json` to an MO2 mod folder (e.g.
+`.../mods/VReload`) with `POST_BUILD_COPY_PLUGIN` on. Every build then copies the DLL to `F4SE/Plugins/` and `data/mod/`
+beside it. Enable the mod in MO2 and run `f4sevr_loader` from MO2.
 
 The log is `Documents\My Games\Fallout4VR\F4SE\VReload.log`. Phase 0 writes `Equipped:`, `Ammo changed:` and `Tick:`
 lines there.
