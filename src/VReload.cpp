@@ -63,6 +63,17 @@ namespace vreload
     void VReload::onGameSessionLoaded()
     {
         _ammoProbe.reset();
+        _sessionReady = true;
+        logger::info("Session loaded - ammo probe active");
+    }
+
+    /**
+     * Before a save loads or a new game starts: stop reading the player until the load finishes.
+     */
+    void VReload::onGameSessionUnloading()
+    {
+        _sessionReady = false;
+        logger::info("Session unloading - ammo probe paused");
     }
 
     /**
@@ -71,7 +82,8 @@ namespace vreload
     void VReload::onFrameUpdate()
     {
         // every frame, at the main menu and while a game loads too, where there is no player to read
-        if (!game::isPlayerLoaded()) {
+        // and not while a save loads, when the player's process data is being rebuilt off the main thread
+        if (!_sessionReady || !game::isPlayerLoaded()) {
             return;
         }
 

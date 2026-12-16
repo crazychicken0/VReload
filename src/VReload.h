@@ -18,9 +18,14 @@ namespace vreload
         virtual void onModLoaded(const F4SE::LoadInterface* f4SE) override;
         virtual void onGameLoaded() override;
         virtual void onGameSessionLoaded() override;
+        virtual void onGameSessionUnloading() override;
         virtual void onFrameUpdate() override;
 
     private:
+        // true from a session's load finishing (F4SE PostLoadGame / NewGame) until the next load starts: the player's
+        // process data is rebuilt on a loader thread in between, so it is never read then
+        bool _sessionReady = false;
+
         // Phase 0: logs the equipped weapon's loaded ammo
         AmmoProbe _ammoProbe;
     };
