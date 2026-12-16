@@ -39,6 +39,8 @@ namespace vreload
         game::WandActivationConfig pouch;
         // how far out from the hip joint the pouch sits, in game units, level, away from the pelvis's center
         float pouchHipOutward = 9.0f;
+        // the same in power armor, whose legs are wider
+        float pouchHipOutwardPA = 20.0f;
         game::WandActivationConfig magWell;
         // set the mag well where the hand holding a magazine is, for the weapon drawn: its key, below
         static inline const input::InputBinding DEFAULT_MAG_WELL_SET_BINDING{ .hand = input::Hand::Offhand,

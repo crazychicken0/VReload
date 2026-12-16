@@ -328,7 +328,8 @@ namespace vreload
         const float length = std::sqrt(outward.x * outward.x + outward.y * outward.y);
         auto position = hip->translate;
         if (length > 0.001f) {
-            position += outward * (g_config.pouchHipOutward * pelvis->scale / length);
+            const float hipOutward = game::isInPowerArmor() ? g_config.pouchHipOutwardPA : g_config.pouchHipOutward;
+            position += outward * (hipOutward * pelvis->scale / length);
         }
         _pouchAnchor->world.translate = position;
         _pouchAnchor->world.rotate = pelvis->rotate;

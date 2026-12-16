@@ -51,8 +51,11 @@ kMagWellSetBinding = { hand = "offhand", type = "press", button = "thumbstick" }
 # from the joint in game units (one is about 1.4 cm), scale is its diameter. Shown while you tune it.
 [VReload_Pouch]
 tZone = { pos = [0.0, 0.0, 0.0], scale = 24.0 }
+# In power armor, whose body is larger.
+tZonePA = { pos = [0.0, 0.0, 0.0], scale = 32.0 }
 # How far out from the hip joint, level and away from the pelvis, the pouch sits (game units).
 fHipOutward = 9.0
+fHipOutwardPA = 20.0
 kPrimaryBinding = { hand = "offhand", type = "press", button = "grip", suppress = true }
 kSecondaryBinding = { type = "none" }
 sEntryHaptic = "Tick"
@@ -133,4 +136,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 8
+iVersion = 9

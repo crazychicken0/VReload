@@ -118,6 +118,15 @@
           "storage": { "path": ["VReload_Pouch", "fHipOutward"] }
         },
         {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Pouch distance from hip in power armor",
+          "help": "How far out from your hip joint the ammo pouch sits in power armor, in game units.",
+          "default": 20.0,
+          "valueOptions": { "min": 0.0, "max": 40.0, "step": 0.5 },
+          "storage": { "path": ["VReload_Pouch", "fHipOutwardPA"] }
+        },
+        {
           "type": "cf.activationSphere",
           "text": "Mag well",
           "help": "Where on the gun the magazine goes in.",

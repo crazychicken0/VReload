@@ -16,8 +16,12 @@ namespace
     {
         auto zone = common::MatrixUtils::getTransform(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
         zone.scale = 24.0f;
+        // in power armor the body is larger and the hand meets the pouch further out: a larger zone
+        auto zonePA = zone;
+        zonePA.scale = 32.0f;
         return {
             .zone = zone,
+            .zonePA = zonePA,
             .primary = { .hand = input::Hand::Offhand, .type = input::ActivationType::Press, .button = vr::k_EButton_Grip, .suppress = true },
             .primaryHaptic = input::HapticPattern::DoubleClick,
             .showSphere = game::ActivationSphereVisibility::Always,
@@ -58,6 +62,7 @@ namespace vreload
         magReleaseBinding = getInputBindingValue(config, DEFAULT_SECTION, "kMagReleaseBinding", DEFAULT_MAG_RELEASE_BINDING);
         pouch = loadWandActivationConfig(config, POUCH_SECTION, pouchDefaults());
         pouchHipOutward = config[POUCH_SECTION]["fHipOutward"].value_or(9.0f);
+        pouchHipOutwardPA = config[POUCH_SECTION]["fHipOutwardPA"].value_or(20.0f);
         magWell = loadWandActivationConfig(config, MAG_WELL_SECTION, magWellDefaults());
         magWellSetBinding = getInputBindingValue(config, DEFAULT_SECTION, "kMagWellSetBinding", DEFAULT_MAG_WELL_SET_BINDING);
 
