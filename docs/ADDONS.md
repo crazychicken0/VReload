@@ -1,0 +1,138 @@
+# VReload add-ons for modded guns
+
+How to make a small add-on that lets VReload's manual reload work well with a modded gun. Written for agents (and
+people) making one. Keep this file current: each VReload feature that reads per-gun data adds its section here.
+
+## What VReload does, and what it needs from a gun
+
+VReload replaces the game's reload in Fallout 4 VR with a hands-on one:
+
+1. **Eject:** the game's reload button drops the magazine (the gun empties, and its rounds go back to the ammo carried).
+2. **Grab:** the offhand squeezes grip at the hip pouch to take a magazine.
+3. **Insert:** the offhand brings it to the **mag well**, a zone on the gun, and the magazine seats.
+
+The only per-gun data VReload needs today is **where the mag well is**: the open end of the magazine, where the hand
+holding it meets the gun. VReload finds it, in order:
+
+1. A well the player set by hand for that gun (`kMagWellSetBinding`, saved in the user's config). An add-on never ships
+   these: they are keyed by form ID, which depends on the load order.
+2. **An add-on magazine file** (this guide), by the magazine's shape name.
+3. VReload's built-in table of vanilla magazines (`src/MagazineTable.h`), by shape name.
+4. A guess: below the magazine's mount node, or under the weapon. The log says so.
+
+A magazine is found by its **shape's name** in the gun's first-person mesh, under the gun's `P-Mag`, `WeaponMagazine`
+or `CON_Magazine` node. The name doesn't depend on the load order, so one add-on file works for every player.
+
+## The add-on file
+
+One TOML file per add-on, at:
+
+```
+Data\F4SE\Plugins\VReload\Magazines\<YourModName>.toml
+```
+
+```toml
+# VReload magazines for <Your Mod> (<link>)
+[Magazines]
+MyRifleMagSmall = [0.05, -0.67, -1.80]
+MyRifleMagLarge = [0.06, 0.48, -11.60]
+"Shape Name With Spaces" = [0.0, 0.0, -6.0]
+```
+
+- **Key:** the magazine shape's name as the mesh has it, without the `:0` suffix the game adds. Case doesn't matter. Quote
+  it if it has anything but letters, digits, `_` and `-`.
+- **Value:** `[x, y, z]`, the magazine's open end in that **shape's own frame** (its vertex coordinates), in game units
+  (one is about 1.4 cm). VReload turns it into the world point through the shape's transform in game, so it holds on
+  any receiver the magazine fits.
+- Files load once, when the game finishes loading, in file-name order; a later file wins a shape two files give, and
+  any file wins over the built-in table. `VReload.log` (`Documents\My Games\Fallout4VR\F4SE\`) lists each file and how
+  many magazines it gave, or why it was skipped.
+
+Package it as a mod with just that file (`Data\F4SE\Plugins\VReload\Magazines\...`), so it installs with any mod manager.
+
+## Measuring a gun's magazines
+
+`tools/magazines/measure.py` reads meshes (from a `.ba2`, a folder of loose `.nif` files, or `.nif` files) and prints
+the `[Magazines]` table. It needs Python 3 with NumPy.
+
+```powershell
+# a mod's archive: its first-person magazines (paths with "mag" and "_1.nif", the default filters)
+python -I tools\magazines\measure.py "<Data>\MyGunMod - Main.ba2"
+
+# loose meshes, other filters (each --filter must be in the path)
+python -I tools\magazines\measure.py "<mod folder>\Meshes\Weapons\MyGun" --filter mag --filter .nif
+
+# one mesh, whatever its name
+python -I tools\magazines\measure.py "<mod folder>\Meshes\Weapons\MyGun\Clip_1.nif"
+```
+
+Measure the **first-person** meshes (`*_1.nif` in vanilla, often the same in mods): VR shows those, and their shapes can
+be named differently from the world meshes (the vanilla pipe gun's magazine is `PipeRifle45Mag001` in the world mesh
+and `PipeRifle45MagSmall` in the first-person one).
+
+Each line's comment says how the end was found:
+
+- `rounds`: the magazine has round or casing shapes at its top (the feed lips): the end away from them. Reliable.
+- `size variants`: two magazines in one folder share their top: the end only the longer reaches. Reliable.
+- `below`: neither: the lowest end of the shape. **Check it in game.**
+
+Find which shape a gun uses in game: draw it with VReload installed, and `VReload.log` names the magazine node and lists
+its shapes (`magazine at its mesh's 'P-Mag' node ... The magazine's mesh:`), or says the well came from a table
+(`mag well at the open end of its magazine '<shape>'`).
+
+The reader handles Fallout 4's own NIF format (version 20.2.0.7, BS version 130: `BSTriShape`, `BSSubIndexTriShape`,
+`NiNode`). A mesh it can't read is listed as unreadable on stderr; measure that one by hand (below).
+
+## Letting an AI agent do the tedious part
+
+Measuring a big weapon pack (finding its first-person magazine meshes, running the tool, checking the `below` lines,
+writing the file) is repetitive work an AI coding agent can do for you. Codex, Freebuff and Antigravity all have free
+plans with enough credits for an add-on or two; any agent that can read local files and run Python works. Plans and
+limits change, so check each one's current terms.
+
+The agent needs to run on your PC, with access to:
+
+- **This repository** (clone it), for this guide and `tools/magazines/`. Python 3 with NumPy installed.
+- **The gun mod's meshes:** its `.ba2` archive in the game's `Data` folder (`<game>\Data\<ModName> - Main.ba2`), or, under
+  Mod Organizer 2, its folder (`%LOCALAPPDATA%\ModOrganizer\Fallout 4 VR\mods\<ModName>\`), where loose meshes are under
+  `Meshes\Weapons\...`. The agent only reads them; nothing in them needs changing.
+- **Optionally `VReload.log`** (`Documents\My Games\Fallout4VR\F4SE\VReload.log`) after drawing each gun in game once, which
+  names the magazine shapes the game really uses.
+
+Open the agent in the repository folder and give it something like:
+
+> Read docs/ADDONS.md. Make a VReload magazine add-on for the gun mod whose meshes are in `<path to the .ba2 or mod
+> folder>`. Find its first-person magazine meshes, run tools/magazines/measure.py on them, and write
+> `Data\F4SE\Plugins\VReload\Magazines\<ModName>.toml` in a new folder `addons\<ModName>\` of this repository. For each
+> `below` line, open the mesh with tools/magazines/nif.py and check which end is the open one; say which you changed and
+> why. `<optional: path to VReload.log>` names the shapes the game uses in first person: make sure each is in the file.
+> Don't change anything outside `addons\<ModName>\`.
+
+Then check its file in game (below) before you share it. An agent can't see the game, so the in-game check is yours.
+
+## Checking in game
+
+1. Install VReload and the add-on, start the game, and draw the gun.
+2. Eject (the reload button), take a magazine at the hip pouch, and look at the mag well sphere: it should sit at the
+   magazine's open end, just under or beside the gun where the magazine goes in.
+3. `VReload.log` says where the well came from for that gun.
+
+If it's wrong, or the reader can't read the mesh, set it by hand in game: hold the magazine where it goes in and press
+**Set mag well here** (`kMagWellSetBinding`, the offhand thumbstick by default). The log then prints the spot in the
+gun's space (`set by hand at [x, y, z] (weapon space)`); that is in the weapon node's frame, not the shape's, so it
+doesn't go in an add-on file as is. To turn it into a shape point, measure the shape in a NIF editor (NifSkope): the
+open end's vertex coordinates on the magazine shape are the value.
+
+## Guns without magazines
+
+Guns that load single rounds (double-barrel shotgun, bolt-action pipe rifle, revolvers) and guns with drums or tubes
+are not handled specially yet: they reload with the same magazine steps, with the well wherever the table or the guess
+puts it. Their add-on format is to come; this section will say how when VReload supports them.
+
+## Features still to come
+
+Each adds its per-gun data, and its section, here when it lands:
+
+- A visible magazine in the hand, and sliding it into the well along the gun's magazine axis (Phase 3).
+- Chambering: racking the slide or the charging handle.
+- Per-round loading for shotguns, revolvers and bolt actions.

@@ -1,6 +1,8 @@
 #include "ManualReload.h"
 
 #include "Config.h"
+#include "MagazineAddons.h"
+#include "MagazineTable.h"
 #include "ReloadSpike.h"
 #include "core/common/MatrixUtils.h"
 #include "core/game/PlayerNodes.h"
@@ -365,6 +367,15 @@ namespace vreload
             magWellPoint = common::MatrixUtils::localToWorldPoint(weapon->world, FALLBACK_MAG_WELL_OFFSET);
         }
 
+        // a vanilla magazine's open end, measured from its mesh, through its shape's own transform
+        const RE::NiAVObject* magShape = nullptr;
+        if (magNode) {
+            const auto end = findMagazineEnd(magNode, magShape);
+            if (end) {
+                magWellPoint = *end;
+            }
+        }
+
         // a well set by hand for this weapon wins over the guess
         _weaponKey = weaponKey(snap, weapon);
         const auto set = g_config.magWellOverrides.find(_weaponKey);
@@ -383,6 +394,14 @@ namespace vreload
                     set->second.x,
                     set->second.y,
                     set->second.z);
+            } else if (magShape) {
+                const auto local = common::MatrixUtils::worldToLocalPoint(weapon->world, magWellPoint);
+                logger::info("Manual reload: '{}' mag well at the open end of its magazine '{}', from the mesh table, at [{:.1f}, {:.1f}, {:.1f}] (weapon space)",
+                    snap.weaponName,
+                    magShape->name.c_str(),
+                    local.x,
+                    local.y,
+                    local.z);
             } else if (magNode) {
                 const auto local = common::MatrixUtils::worldToLocalPoint(weapon->world, magWellPoint);
                 const auto mountLocal = common::MatrixUtils::worldToLocalPoint(weapon->world, magNode->world.translate);
@@ -416,6 +435,30 @@ namespace vreload
         _magWellAnchor->world.scale = weapon->world.scale;
         _magWellAnchor->world.translate = magWellPoint;
         return _magWellAnchor.get();
+    }
+
+    std::optional<RE::NiPoint3> ManualReload::findMagazineEnd(const RE::NiAVObject* object, const RE::NiAVObject*& shape)
+    {
+        if (!object) {
+            return std::nullopt;
+        }
+        // an add-on's magazine first, then the built-in table
+        auto end = MagazineAddons::find(object->name.c_str());
+        if (!end) {
+            end = vreload::findMagazineEnd(object->name.c_str());
+        }
+        if (end && !const_cast<RE::NiAVObject*>(object)->IsNode()) {
+            shape = object;
+            return common::MatrixUtils::localToWorldPoint(object->world, *end);
+        }
+        if (const auto* node = const_cast<RE::NiAVObject*>(object)->IsNode()) {
+            for (const auto& child : node->children) {
+                if (auto found = findMagazineEnd(child.get(), shape)) {
+                    return found;
+                }
+            }
+        }
+        return std::nullopt;
     }
 
     std::string ManualReload::weaponKey(const AmmoSnapshot& snap, RE::NiNode* weapon)

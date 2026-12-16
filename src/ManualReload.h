@@ -57,6 +57,9 @@ namespace vreload
         // weapon; null with no weapon drawn
         RE::NiNode* updateMagWellAnchor(const AmmoSnapshot& snap);
 
+        // the world point of the open end of the first vanilla magazine shape at or under the object (MagazineTable.h)
+        static std::optional<RE::NiPoint3> findMagazineEnd(const RE::NiAVObject* object, const RE::NiAVObject*& shape);
+
         // the weapon's key for a mag well set by hand: its form ID and grip mesh
         [[nodiscard]] static std::string weaponKey(const AmmoSnapshot& snap, RE::NiNode* weapon);
 

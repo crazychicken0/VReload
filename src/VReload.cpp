@@ -1,5 +1,6 @@
 #include "VReload.h"
 
+#include "MagazineAddons.h"
 #include "ReloadAnimBlock.h"
 
 #include "core/devbench/DevBench.h"
@@ -68,6 +69,7 @@ namespace vreload
     void VReload::onGameLoaded()
     {
         _menus.init();
+        MagazineAddons::load();
         logger::info("VReload loaded - logging the equipped weapon's loaded ammo");
     }
 
