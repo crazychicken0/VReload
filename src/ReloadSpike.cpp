@@ -75,7 +75,6 @@ namespace vreload
             const auto it = _holsteredCounts.find(snap.weaponFormId);
             if (it != _holsteredCounts.end() && snap.ammoCount > it->second) {
                 logger::info("Re-equip refill: '{}' came back with {}, put away with {}", snap.weaponName, snap.ammoCount, it->second);
-                _refillThisFrame = true;
                 if (veto) {
                     ++_vetoCount;
                     setLoadedAmmo(snap, it->second, "veto of the re-equip refill");

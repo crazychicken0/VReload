@@ -35,7 +35,8 @@ namespace vreload
             return _reloading;
         }
 
-        // whether the game refilled the magazine this frame (a vanilla reload, or a re-equip): VReload undid it if vetoing
+        // whether the game refilled the magazine this frame by a reload in hand (not a re-equip's, which every
+        // weapon draw makes): VReload undid it if vetoing
         [[nodiscard]] bool vanillaRefillThisFrame() const
         {
             return _refillThisFrame;
