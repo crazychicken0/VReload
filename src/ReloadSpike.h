@@ -24,9 +24,20 @@ namespace vreload
         // the game's gun state of the player (RE::GUN_STATE), read the VR way; for logs and devbench
         [[nodiscard]] static std::uint32_t readGunState();
 
-        [[nodiscard]] std::uint32_t lastGunState() const { return _lastGunState; }
-        [[nodiscard]] bool isReloading() const { return _reloading; }
-        [[nodiscard]] std::uint32_t vetoCount() const { return _vetoCount; }
+        [[nodiscard]] std::uint32_t lastGunState() const
+        {
+            return _lastGunState;
+        }
+
+        [[nodiscard]] bool isReloading() const
+        {
+            return _reloading;
+        }
+
+        [[nodiscard]] std::uint32_t vetoCount() const
+        {
+            return _vetoCount;
+        }
 
     private:
         void onReloadStarted(const AmmoSnapshot& snap);

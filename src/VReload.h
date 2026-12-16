@@ -1,8 +1,8 @@
 #pragma once
 
 #include "AmmoProbe.h"
-#include "ReloadSpike.h"
 #include "Config.h"
+#include "ReloadSpike.h"
 #include "core/ModBase.h"
 #include "core/game/GameMenusHandler.h"
 
