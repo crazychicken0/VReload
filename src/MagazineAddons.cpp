@@ -7,7 +7,9 @@ namespace
     std::string lowerBase(const std::string_view shapeName)
     {
         std::string base(shapeName.substr(0, shapeName.find(':')));
-        std::ranges::transform(base, base.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        std::ranges::transform(base, base.begin(), [](const unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
         return base;
     }
 }
