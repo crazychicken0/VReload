@@ -72,8 +72,12 @@ namespace vreload
 
         if (!managed || !game::isWeaponDrawn()) {
             updateSuppression(false, false);
-            _pouchSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) { return false; });
-            _magWellSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) { return false; });
+            _pouchSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) {
+                return false;
+            });
+            _magWellSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) {
+                return false;
+            });
             return;
         }
 
@@ -140,7 +144,9 @@ namespace vreload
                 .showIcon = game::ActivationSphereVisibility::Never,
                 .config = &well,
             },
-            [](const input::InputBinding&) { return false; });
+            [](const input::InputBinding&) {
+                return false;
+            });
 
         if (_state == State::MagInHand) {
             if (isOffhandAtMagWell()) {
