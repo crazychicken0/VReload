@@ -179,7 +179,14 @@ VReload.dll  (F4SE VR plugin, C++23, CommonLibF4-VR / F4VRCommonFramework)
       The gun state at the refill was 'sighted' 3 times and 'reloading' once, so the state
       is unreliable. "Buttons held" was always none: whatever starts the reload is released
       before the refill.
-- [ ] Veto of the vanilla refill: not yet tested in game.
+- [x] **Veto of the vanilla refill verified (2026-12-15): 6 of 6 reloads undone** (11→12→11
+      five times, 4→12→4 once), each in the same frame as the refill. The user saw it work.
+      Carried ammo dropped one per shot (66→57) and never rose: the veto and the debug fill
+      neither make nor lose rounds, since loaded rounds are a part of the carried count.
+- [x] Timing: the 2 reloads that showed the 'reloading' state refilled **~1000 ms** in,
+      and the reload ran 1.0–1.8 s.
+- [ ] Still to check: an empty gun with the veto on (does the game retry the reload, or
+      fire?), save/load keeping the count, a weapon swap, and the HUD display after a veto.
 - [ ] Block the vanilla reload for the equipped weapon and confirm nothing desyncs: the HUD
       ammo display, the inventory count, save/load, weapon swap.
 - [ ] Confirm "counter = 0, can't fire" works without the game auto-reloading. Some paths,
