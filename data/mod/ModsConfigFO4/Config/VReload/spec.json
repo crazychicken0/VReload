@@ -1,0 +1,93 @@
+{
+  "minSchemaVersion": 1,
+  "modName": "VReload",
+  "displayName": "VReload",
+  "help": "Manual (physical) reloading for Fallout 4 VR.",
+  "category": "VR",
+  "specVersion": 1,
+  "f4sePluginRequirements": ["VReload"],
+  "files": {
+    "config": {
+      "format": "toml",
+      "root": "myGames",
+      "path": "Mods_Config/VReload/VReload.toml",
+      "pathFromClientState": "configFile"
+    }
+  },
+  "defaultFile": "config",
+  "applies": "live",
+  "content": [
+    {
+      "type": "text",
+      "text": "<font color='#AAAAAA' size=13>Version: {clientState:modVersion}</font>",
+      "html": true
+    },
+    {
+      "type": "section",
+      "text": "About",
+      "content": [
+        {
+          "type": "text",
+          "text": "Manual reloading for Fallout 4 VR. Early development: this build only logs the equipped weapon's loaded ammo."
+        }
+      ]
+    },
+    { "type": "spacer" },
+    {
+      "type": "section",
+      "text": "Developer",
+      "isCollapsible": true,
+      "collapsed": true,
+      "content": [
+        {
+          "type": "stepper",
+          "valueType": "int",
+          "text": "Log level",
+          "help": "How much the mod writes to its log.",
+          "default": 2,
+          "valueOptions": {
+            "options": [
+              { "value": 2, "text": "Info", "help": "The basic log." },
+              { "value": 1, "text": "Debug", "help": "More logs, to find a problem." },
+              { "value": 0, "text": "Trace", "help": "A lot of logs, every frame. Slows the game." }
+            ]
+          },
+          "storage": { "path": ["Debug", "iLogLevel"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Debug draw",
+          "help": "Draws the mod's debug overlay in the world.",
+          "default": true,
+          "storage": { "path": ["Debug", "bDebugDrawEnabled"] }
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "pageDisplayName": "General",
+      "help": "Development settings.",
+      "content": [
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Log loaded ammo",
+          "help": "Writes the equipped weapon's loaded ammo to VReload.log when it changes.",
+          "default": true,
+          "storage": { "path": ["VReload", "bAmmoLogEnabled"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Ammo log interval",
+          "help": "Also log a line every this many seconds while a weapon is equipped; 0 logs only on change.",
+          "default": 1.0,
+          "valueOptions": { "min": 0.0, "max": 10.0, "step": 0.5 },
+          "storage": { "path": ["VReload", "fAmmoLogIntervalSec"] }
+        }
+      ]
+    }
+  ]
+}

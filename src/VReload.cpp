@@ -1,0 +1,82 @@
+#include "VReload.h"
+
+#include "core/devbench/DevBench.h"
+#include "core/game/PlayerNodes.h"
+
+// F4SE's entry points, which hand its calls to the mod: the framework sets up logging and the config, then calls onModLoaded
+F4CF_PLUGIN_EXPORTS()
+
+namespace
+{
+    /**
+     * The mod's state in the devbench tool's `state` answer, copied each frame: plain values only, as a snapshot outlives
+     * its frame.
+     */
+    struct VReloadState
+    {
+        bool hasWeapon = false;
+        std::string weapon;
+        std::string ammo;
+        std::uint32_t loaded = 0;
+        std::uint32_t capacity = 0;
+    };
+}
+
+namespace vreload
+{
+    /**
+     * F4SE load, before the game's data loads: register Papyrus functions and install hooks, and describe the mod to its
+     * devbench tool.
+     */
+    void VReload::onModLoaded(const F4SE::LoadInterface*)
+    {
+        // an agent picks the mod's tool by this line, so name the features someone would ask about
+        devbench::setToolDescription("VReload: manual (physical) reloading for Fallout 4 VR - equipped weapon, loaded ammo, magazine capacity");
+
+        devbench::setStateProvider<VReloadState>(
+            "weapon: the equipped weapon's name, its ammo type, and the rounds loaded out of the magazine capacity",
+            [this](VReloadState& state) {
+                const auto& snap = _ammoProbe.last();
+                state.hasWeapon = snap.hasWeapon;
+                state.weapon = snap.weaponName;
+                state.ammo = snap.ammoName;
+                state.loaded = snap.ammoCount;
+                state.capacity = snap.ammoCapacity;
+            },
+            [](const VReloadState& state) -> nlohmann::json {
+                return { { "weapon",
+                    { { "equipped", state.hasWeapon }, { "name", state.weapon }, { "ammo", state.ammo }, { "loaded", state.loaded }, { "capacity", state.capacity } } } };
+            });
+    }
+
+    /**
+     * Once, when the game finishes loading: set up what lives for the whole run, such as the VR UI.
+     */
+    void VReload::onGameLoaded()
+    {
+        logger::info("VReload loaded - logging the equipped weapon's loaded ammo");
+    }
+
+    /**
+     * On a new game and on every save load: reset the state of the session before.
+     */
+    void VReload::onGameSessionLoaded()
+    {
+        _ammoProbe.reset();
+    }
+
+    /**
+     * Every frame, from the game's main loop.
+     */
+    void VReload::onFrameUpdate()
+    {
+        // every frame, at the main menu and while a game loads too, where there is no player to read
+        if (!game::isPlayerLoaded()) {
+            return;
+        }
+
+        if (g_config.ammoLogEnabled) {
+            _ammoProbe.onFrameUpdate(g_config.ammoLogIntervalSec);
+        }
+    }
+}

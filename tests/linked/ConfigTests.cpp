@@ -1,0 +1,17 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include "Config.h"
+#include "core/common/CommonUtils.h"
+
+// The mod's config as it ships: data/config/VReload.toml, embedded in this executable as in the mod's DLL.
+
+TEST_CASE("Config: the shipped config loads with its values")
+{
+    vreload::Config config;
+
+    // the embedded default alone, with no file in the user's Documents read or written
+    config.loadEmbeddedDefaultOnly();
+
+    CHECK(config.ammoLogEnabled);
+    CHECK(f4cf::common::fEqual(config.ammoLogIntervalSec, 1.0f));
+}

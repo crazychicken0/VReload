@@ -1,0 +1,5 @@
+{
+  "git.allowNoVerifyCommit": false,
+  "cmake.ctest.testSuiteDelimiter": ": ",
+  "cmake.ctest.testSuiteDelimiterMaxOccurrence": 4
+}

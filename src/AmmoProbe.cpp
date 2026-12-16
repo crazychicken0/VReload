@@ -1,0 +1,64 @@
+#include "AmmoProbe.h"
+
+#include "core/game/PlayerNodes.h"
+
+namespace vreload
+{
+    AmmoSnapshot AmmoProbe::read()
+    {
+        AmmoSnapshot snap;
+
+        const auto* player = game::getPlayer();
+        const auto* process = player ? player->currentProcess : nullptr;
+        const auto* middleHigh = process ? process->middleHigh : nullptr;
+        if (!middleHigh || middleHigh->equippedItems.empty()) {
+            return snap;
+        }
+
+        const auto& equipped = middleHigh->equippedItems[0];
+        auto* weapon = equipped.item.object ? equipped.item.object->As<RE::TESObjectWEAP>() : nullptr;
+        if (!weapon) {
+            return snap;
+        }
+
+        snap.hasWeapon = true;
+        snap.weaponFormId = weapon->GetFormID();
+        snap.weaponName = std::string(RE::TESFullName::GetFullName(*weapon));
+
+        // the instance (with its mods) has the real capacity; the base form's is the fallback
+        const auto* instance = static_cast<const RE::TESObjectWEAP::InstanceData*>(equipped.item.instanceData.get());
+        snap.ammoCapacity = instance ? instance->ammoCapacity : weapon->weaponData.ammoCapacity;
+
+        if (const auto* data = static_cast<const RE::EquippedWeaponData*>(equipped.data.get())) {
+            snap.ammoCount = data->ammoCount;
+            if (data->ammo) {
+                snap.ammoName = std::string(RE::TESFullName::GetFullName(*data->ammo));
+            }
+        }
+        return snap;
+    }
+
+    void AmmoProbe::onFrameUpdate(const float logIntervalSec)
+    {
+        const auto now = std::chrono::steady_clock::now();
+        const auto snap = read();
+
+        if (!snap.sameLoadout(_last)) {
+            if (snap.hasWeapon) {
+                logger::info("Equipped: '{}' ({:08X}) ammo='{}' loaded={}/{}", snap.weaponName, snap.weaponFormId, snap.ammoName, snap.ammoCount, snap.ammoCapacity);
+            } else {
+                logger::info("Equipped: no weapon");
+            }
+        } else if (snap.hasWeapon && snap.ammoCount != _last.ammoCount) {
+            const auto delta = static_cast<std::int64_t>(snap.ammoCount) - static_cast<std::int64_t>(_last.ammoCount);
+            logger::info("Ammo changed: '{}' {} -> {} ({:+}) of {}", snap.weaponName, _last.ammoCount, snap.ammoCount, delta, snap.ammoCapacity);
+        }
+
+        if (logIntervalSec > 0 && snap.hasWeapon && now - _lastPeriodicLog >= std::chrono::duration<float>(logIntervalSec)) {
+            _lastPeriodicLog = now;
+            logger::info("Tick: '{}' loaded={}/{}", snap.weaponName, snap.ammoCount, snap.ammoCapacity);
+        }
+
+        _last = snap;
+    }
+}

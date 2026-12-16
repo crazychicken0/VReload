@@ -1,7 +1,30 @@
-build/
-out/
-.vs/
+# Build output, and the presets with this machine's paths
+/build*/
+/out/
+CMakeUserPresets*.json
 vcpkg_installed/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.aps
+*.VC.db
+*.VC.opendb
+ipch/
+*.binlog
+
+# VS Code: only the shared settings are kept
+.vscode/*
+!.vscode/settings.json
+
+# Python tools
+__pycache__/
+*.pyc
+
+# Release archives and binaries
+*.7z
+*.zip
 *.dll
 *.pdb
 *.log

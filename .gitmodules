@@ -1,0 +1,3 @@
+[submodule "external/FO4-CommonFramework"]
+	path = external/FO4-CommonFramework
+	url = https://github.com/ArthurHub/FO4-CommonFramework.git

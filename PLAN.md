@@ -103,12 +103,19 @@ VReload.dll  (F4SE VR plugin, C++23, CommonLibF4-VR / F4VRCommonFramework)
 ## 4. Phased plan
 
 ### Phase 0 — Toolchain and "hello world" (1–2 weeks)
-- [ ] Set up the dev install: FO4VR 1.2.72, F4SEVR, a Mod Organizer 2 profile with FRIK
-      and Address Library for F4SE VR.
-- [ ] Repo scaffold: CMake + vcpkg, CommonLibF4-VR (or F4VRCommonFramework) as a
-      submodule, and a build that drops `VReload.dll` into the MO2 mod folder.
-- [ ] A plugin that loads, logs to `My Games/Fallout4VR/F4SE/VReload.log`, and prints the
-      equipped weapon name and ammo counter every second.
+- [ ] Set up the dev install: FO4VR 1.2.72 and F4SEVR are installed. Still to do: a Mod
+      Organizer 2 profile with FRIK, and Address Library for F4SE VR (`version-1-2-72-0.csv`
+      in `Data/F4SE/Plugins/`), which CommonLib's addresses need.
+- [x] Repo scaffold: CMake + vcpkg, with ArthurHub's FO4-CommonFramework (the renamed
+      F4VRCommonFramework; it brings FO4-CommonLib) as a submodule, from its `mod-template`.
+      The template's license is GPL-3.0-or-later.
+- [x] A plugin that logs to `My Games/Fallout4VR/F4SE/VReload.log` the equipped weapon,
+      its ammo type, and loaded/capacity, on change and every `fAmmoLogIntervalSec`. It reads
+      only struct fields (`EquippedWeaponData::ammoCount`, `InstanceData::ammoCapacity`) and
+      calls no game function, so it touches no unverified VR address. The DLL builds and its
+      unit tests pass. **Not yet run in game.**
+- [ ] Inventory ammo count: `TESObjectREFR::GetInventoryObjectCount` has no `// VR:`
+      marker in FO4-CommonLib, so verify it on VR before calling it.
 - [ ] Debug workflow: attach a debugger to `Fallout4VR.exe`. Use x64dbg + ReClass/IDA or
       Ghidra for RE.
 

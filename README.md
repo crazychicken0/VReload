@@ -1,0 +1,51 @@
+# VReload
+
+> Manual (physical) reloading for Fallout 4 VR.
+
+Eject the magazine, grab a fresh one from your body, seat it in the gun and rack the action, instead of pressing a
+button. See [PLAN.md](PLAN.md) for the design and roadmap.
+
+**Status: Phase 0.** The plugin loads and logs the equipped weapon's loaded ammo; it does not change gameplay yet.
+
+Built on the [FO4 Common Framework](https://github.com/ArthurHub/FO4-CommonFramework).
+
+## Requirements
+
+- [Fallout 4 VR](https://store.steampowered.com/app/611660/) 1.2.72
+- [Fallout 4 VR Script Extender (F4SEVR)](https://f4se.silverlock.org/)
+
+## Installation (dev builds)
+
+Copy `build/Release/VReload.dll` (and `.pdb`) to `Fallout 4 VR\Data\F4SE\Plugins\`, and the contents of `data/mod/` into
+`Fallout 4 VR\Data\`. Or set `POST_BUILD_COPY_PLUGIN` to `true` in `CMakeUserPresets.json` and every build copies them.
+Launch the game through `f4sevr_loader.exe`.
+
+The log is `Documents\My Games\Fallout4VR\F4SE\VReload.log`. Phase 0 writes `Equipped:`, `Ammo changed:` and `Tick:`
+lines there.
+
+## Configuration
+
+Settings live in `Documents\My Games\Fallout4VR\Mods_Config\VReload\VReload.toml`, created on first run. Edits apply
+live.
+
+| Key                   | Default | What it does                                                        |
+| --------------------- | ------- | ------------------------------------------------------------------- |
+| `bAmmoLogEnabled`     | `true`  | Log the equipped weapon's loaded ammo when it changes               |
+| `fAmmoLogIntervalSec` | `1.0`   | Also log every N seconds while a weapon is equipped; 0 = change only |
+
+## Building from source
+
+Needs Visual Studio 2022 or 2026 (x64), CMake 4.2+ (VS 2026 ships one) and `VCPKG_ROOT` set to a vcpkg checkout.
+
+```sh
+git clone --recurse-submodules https://github.com/crazychicken0/VReload.git
+cd VReload
+cmake --preset default                  # VS 2026; the solution is build/VReload.slnx
+cmake --build --preset release          # or debug
+ctest --test-dir build -C Release       # the unit tests
+```
+
+## License
+
+[GPL-3.0-or-later](LICENSE) WITH [Modding Exception AND GPL-3.0 Linking Exception (with Corresponding Source)](EXCEPTIONS.md),
+as required by the framework it links. The source must be released along with any binaries.
