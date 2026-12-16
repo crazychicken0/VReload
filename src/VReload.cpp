@@ -54,6 +54,7 @@ namespace vreload
      */
     void VReload::onGameLoaded()
     {
+        _menus.init();
         logger::info("VReload loaded - logging the equipped weapon's loaded ammo");
     }
 
@@ -64,7 +65,9 @@ namespace vreload
     {
         _ammoProbe.reset();
         _sessionReady = true;
-        logger::info("Session loaded - ammo probe active");
+        _framesSinceLoading = 0;
+        _probeLoggedActive = false;
+        logger::info("Session loaded - ammo probe waits for the loading screen to close");
     }
 
     /**
@@ -85,6 +88,20 @@ namespace vreload
         // and not while a save loads, when the player's process data is being rebuilt off the main thread
         if (!_sessionReady || !game::isPlayerLoaded()) {
             return;
+        }
+
+        // a new game sends its F4SE message before the world loads: wait out the loading screen, then a few more frames
+        if (_menus.isLoadingMenuOpen()) {
+            _framesSinceLoading = 0;
+            return;
+        }
+        if (_framesSinceLoading < SETTLE_FRAMES) {
+            ++_framesSinceLoading;
+            return;
+        }
+        if (!_probeLoggedActive) {
+            _probeLoggedActive = true;
+            logger::info("Loading screen closed - ammo probe active");
         }
 
         if (g_config.ammoLogEnabled) {

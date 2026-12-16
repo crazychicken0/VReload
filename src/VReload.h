@@ -3,6 +3,7 @@
 #include "AmmoProbe.h"
 #include "Config.h"
 #include "core/ModBase.h"
+#include "core/game/GameMenusHandler.h"
 
 namespace vreload
 {
@@ -25,6 +26,13 @@ namespace vreload
         // true from a session's load finishing (F4SE PostLoadGame / NewGame) until the next load starts: the player's
         // process data is rebuilt on a loader thread in between, so it is never read then
         bool _sessionReady = false;
+
+        // F4SE's NewGame message comes before the world has loaded, so also wait for the loading screen to close and
+        // the game to run a short while after it
+        game::GameMenusHandler _menus;
+        std::uint32_t _framesSinceLoading = 0;
+        static constexpr std::uint32_t SETTLE_FRAMES = 90;
+        bool _probeLoggedActive = false;
 
         // Phase 0: logs the equipped weapon's loaded ammo
         AmmoProbe _ammoProbe;
