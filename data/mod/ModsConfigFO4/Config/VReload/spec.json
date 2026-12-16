@@ -86,6 +86,13 @@
           "storage": { "path": ["VReload", "kMagReleaseBinding"] }
         },
         {
+          "type": "cf.inputBinding",
+          "text": "Set mag well here",
+          "help": "Hold a magazine where it goes in on the gun drawn and press this: the mag well is saved there for that gun.",
+          "default": { "hand": "offhand", "type": "press", "button": "thumbstick" },
+          "storage": { "path": ["VReload", "kMagWellSetBinding"] }
+        },
+        {
           "type": "cf.activationSphere",
           "text": "Ammo pouch",
           "help": "Reach the offhand to your hip and squeeze grip to take a magazine.",

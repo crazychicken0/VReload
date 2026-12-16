@@ -40,6 +40,15 @@ namespace vreload
         // how far out from the hip joint the pouch sits, in game units, level, away from the pelvis's center
         float pouchHipOutward = 9.0f;
         game::WandActivationConfig magWell;
+        // set the mag well where the hand holding a magazine is, for the weapon drawn: its key, below
+        static inline const input::InputBinding DEFAULT_MAG_WELL_SET_BINDING{ .hand = input::Hand::Offhand, .type = input::ActivationType::Press, .button = vr::k_EButton_SteamVR_Touchpad };
+        input::InputBinding magWellSetBinding = DEFAULT_MAG_WELL_SET_BINDING;
+        // the mag wells set by hand, by weapon key (its form ID and grip), in the weapon node's space: [VReload_MagWells]
+        std::map<std::string, RE::NiPoint3> magWellOverrides;
+
+        static constexpr auto MAG_WELLS_SECTION = "VReload_MagWells";
+        // saves a mag well set by hand, and keeps it at once (the mod's own save is not loaded back)
+        void saveMagWellOverride(const std::string& weaponKey, const RE::NiPoint3& offset);
 
     protected:
         virtual void loadConfigInternal(const toml::table& config) override;

@@ -42,6 +42,9 @@ bManualReload = true
 # The magazine release: the button the game reloads with. Keep it on that button, or the game's
 # reload still runs (VReload then undoes its refill and logs a warning).
 kMagReleaseBinding = { hand = "primary", type = "press", button = "grip" }
+# Set the mag well by hand: hold a magazine where it goes in on the gun drawn and press this. Saved for that
+# gun (and its grip) under [VReload_MagWells], and the magazine goes in.
+kMagWellSetBinding = { hand = "offhand", type = "press", button = "thumbstick" }
 
 
 # The ammo pouch: a zone at your body's off-side hip joint (FRIK's player body), turned with the pelvis. pos moves it
@@ -64,6 +67,10 @@ sShowIcon = "wheninside"
 tZone = { pos = [0.0, 0.0, 0.0], scale = 14.0 }
 sShowSphere = "always"
 
+
+# The mag wells set by hand (kMagWellSetBinding), one a gun: "x, y, z" in the gun's space, by form ID and grip.
+# Delete a line to go back to the guess.
+[VReload_MagWells]
 
 [Debug]
 
@@ -126,4 +133,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 7
+iVersion = 8

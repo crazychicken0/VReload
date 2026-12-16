@@ -1,5 +1,7 @@
 #include "VReload.h"
 
+#include "ReloadAnimBlock.h"
+
 #include "core/devbench/DevBench.h"
 #include "core/game/PlayerNodes.h"
 
@@ -115,7 +117,10 @@ namespace vreload
         if (!_probeLoggedActive) {
             _probeLoggedActive = true;
             logger::info("Loading screen closed - ammo probe active");
+            ReloadAnimBlock::install();
         }
+        // the game's reload animation never plays while the manual reload runs the gun (its auto-reload on the last shot)
+        ReloadAnimBlock::setBlocking(g_config.manualReload);
 
         if (g_config.ammoLogEnabled) {
             _ammoProbe.onFrameUpdate(g_config.ammoLogIntervalSec);

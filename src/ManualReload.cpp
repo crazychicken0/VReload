@@ -161,7 +161,8 @@ namespace vreload
         auto* pouchAnchor = updatePouchAnchor();
         _pouchSphere.onFrameUpdate(
             game::WandActivationSphere::Frame{
-                .enabled = pouchAnchor != nullptr,
+                // shown, and live, only while a magazine can be taken: after an eject, until the grab
+                .enabled = pouchAnchor != nullptr && canGrab,
                 .node = pouchAnchor,
                 .zone = pouch.zoneFor(game::isInPowerArmor()),
                 .bindings = {
@@ -216,7 +217,9 @@ namespace vreload
             });
 
         if (_state == State::MagInHand) {
-            if (isOffhandAtMagWell(magWellAnchor)) {
+            if (input::controllers().check(g_config.magWellSetBinding)) {
+                setMagWellHere(snap);
+            } else if (isOffhandAtMagWell(magWellAnchor)) {
                 seat(snap);
             } else if (!input::controllers().isPressHeldDown(input::Hand::Offhand, vr::k_EButton_Grip)) {
                 logger::info("Manual reload: magazine dropped (grip released away from the mag well)");
@@ -362,11 +365,25 @@ namespace vreload
             magWellPoint = common::MatrixUtils::localToWorldPoint(weapon->world, FALLBACK_MAG_WELL_OFFSET);
         }
 
+        // a well set by hand for this weapon wins over the guess
+        _weaponKey = weaponKey(snap, weapon);
+        const auto set = g_config.magWellOverrides.find(_weaponKey);
+        if (set != g_config.magWellOverrides.end()) {
+            magWellPoint = common::MatrixUtils::localToWorldPoint(weapon->world, set->second);
+        }
+
         // once a weapon, when its mesh is there (a weapon just drawn has none yet): where its well went and, to find
         // the names of one that has none, the mesh's nodes
         if (snap.weaponFormId != _magWellLoggedFormId && !weapon->children.empty()) {
             _magWellLoggedFormId = snap.weaponFormId;
-            if (magNode) {
+            if (set != g_config.magWellOverrides.end()) {
+                logger::info("Manual reload: '{}' ({}) mag well set by hand at [{:.1f}, {:.1f}, {:.1f}] (weapon space)",
+                    snap.weaponName,
+                    _weaponKey,
+                    set->second.x,
+                    set->second.y,
+                    set->second.z);
+            } else if (magNode) {
                 const auto local = common::MatrixUtils::worldToLocalPoint(weapon->world, magWellPoint);
                 const auto mountLocal = common::MatrixUtils::worldToLocalPoint(weapon->world, magNode->world.translate);
                 logger::info(
@@ -399,6 +416,34 @@ namespace vreload
         _magWellAnchor->world.scale = weapon->world.scale;
         _magWellAnchor->world.translate = magWellPoint;
         return _magWellAnchor.get();
+    }
+
+    std::string ManualReload::weaponKey(const AmmoSnapshot& snap, RE::NiNode* weapon)
+    {
+        // the form ID, and the grip's mesh, which tells apart a weapon's builds (the pipe pistol from the pipe rifle); as a
+        // bare TOML key: letters, digits, '_' and '-'
+        std::string key = std::format("{:08X}", snap.weaponFormId);
+        if (const auto* grip = RE::NiNodeUtils::GetFirstChild(RE::NiNodeUtils::FindNode(weapon, "P-Grip"))) {
+            key += '_';
+            for (const char c : std::string_view(grip->name.c_str())) {
+                key += std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-' ? c : '_';
+            }
+        }
+        return key;
+    }
+
+    void ManualReload::setMagWellHere(const AmmoSnapshot& snap)
+    {
+        auto* weapon = game::getWeaponNode();
+        const auto* offhand = game::getOffhandWandNode();
+        if (!weapon || !offhand || _weaponKey.empty()) {
+            return;
+        }
+        const auto local = common::MatrixUtils::worldToLocalPoint(weapon->world, offhand->world.translate);
+        g_config.saveMagWellOverride(_weaponKey, local);
+        logger::info("Manual reload: mag well of '{}' ({}) set by hand at [{:.1f}, {:.1f}, {:.1f}] (weapon space)", snap.weaponName, _weaponKey, local.x, local.y, local.z);
+        // the hand is at the well: the magazine goes in
+        seat(snap);
     }
 
     bool ManualReload::isOffhandAtMagWell(const RE::NiNode* parent)

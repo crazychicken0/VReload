@@ -57,6 +57,12 @@ namespace vreload
         // weapon; null with no weapon drawn
         RE::NiNode* updateMagWellAnchor(const AmmoSnapshot& snap);
 
+        // the weapon's key for a mag well set by hand: its form ID and grip mesh
+        [[nodiscard]] static std::string weaponKey(const AmmoSnapshot& snap, RE::NiNode* weapon);
+
+        // sets the drawn weapon's mag well where the offhand holding the magazine is, saves it, and seats the magazine
+        void setMagWellHere(const AmmoSnapshot& snap);
+
         // whether the offhand wand is inside the mag well this frame, measured from its anchor
         [[nodiscard]] static bool isOffhandAtMagWell(const RE::NiNode* parent);
 
@@ -73,6 +79,7 @@ namespace vreload
         RE::NiPointer<RE::NiNode> _pouchAnchor;
         RE::NiPointer<RE::NiNode> _magWellAnchor;
         std::uint32_t _magWellLoggedFormId = 0;
+        std::string _weaponKey;
         game::WandActivationSphere _pouchSphere{ "VReload_Pouch" };
         game::WandActivationSphere _magWellSphere{ "VReload_MagWell" };
     };

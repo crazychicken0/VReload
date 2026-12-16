@@ -59,5 +59,26 @@ namespace vreload
         pouch = loadWandActivationConfig(config, POUCH_SECTION, pouchDefaults());
         pouchHipOutward = config[POUCH_SECTION]["fHipOutward"].value_or(9.0f);
         magWell = loadWandActivationConfig(config, MAG_WELL_SECTION, magWellDefaults());
+        magWellSetBinding = getInputBindingValue(config, DEFAULT_SECTION, "kMagWellSetBinding", DEFAULT_MAG_WELL_SET_BINDING);
+
+        // each "x, y, z" string under [VReload_MagWells]; one that doesn't parse is skipped
+        magWellOverrides.clear();
+        if (const auto* wells = config[MAG_WELLS_SECTION].as_table()) {
+            for (const auto& [key, value] : *wells) {
+                const auto text = value.value<std::string>();
+                RE::NiPoint3 offset;
+                if (text && std::sscanf(text->c_str(), "%f , %f , %f", &offset.x, &offset.y, &offset.z) == 3) {
+                    magWellOverrides[std::string(key.str())] = offset;
+                } else {
+                    logger::warn("Config: [{}] {} is not \"x, y, z\"; skipped", MAG_WELLS_SECTION, key.str());
+                }
+            }
+        }
+    }
+
+    void Config::saveMagWellOverride(const std::string& weaponKey, const RE::NiPoint3& offset)
+    {
+        magWellOverrides[weaponKey] = offset;
+        saveConfigValue(MAG_WELLS_SECTION, weaponKey.c_str(), std::format("{:.2f}, {:.2f}, {:.2f}", offset.x, offset.y, offset.z));
     }
 }
