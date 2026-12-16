@@ -369,8 +369,9 @@ namespace vreload
             if (magNode) {
                 const auto local = common::MatrixUtils::worldToLocalPoint(weapon->world, magWellPoint);
                 const auto mountLocal = common::MatrixUtils::worldToLocalPoint(weapon->world, magNode->world.translate);
-                logger::info("Manual reload: '{}' magazine at its mesh's '{}' node, mount [{:.1f}, {:.1f}, {:.1f}], bound radius {:.1f}; mag well {} {:.1f} below, at "
-                             "[{:.1f}, {:.1f}, {:.1f}] (weapon space). The magazine's mesh:",
+                logger::info(
+                    "Manual reload: '{}' magazine at its mesh's '{}' node, mount [{:.1f}, {:.1f}, {:.1f}], bound radius {:.1f}; mag well {} {:.1f} below, at "
+                    "[{:.1f}, {:.1f}, {:.1f}] (weapon space). The magazine's mesh:",
                     snap.weaponName,
                     magNodeName,
                     mountLocal.x,
