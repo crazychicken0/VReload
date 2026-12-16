@@ -13,6 +13,18 @@ Built on the [FO4 Common Framework](https://github.com/ArthurHub/FO4-CommonFrame
 
 - [Fallout 4 VR](https://store.steampowered.com/app/611660/) 1.2.72
 - [Fallout 4 VR Script Extender (F4SEVR)](https://f4se.silverlock.org/)
+- [VR Address Library for F4SEVR](https://www.nexusmods.com/fallout4/mods/64879)
+- Loose files enabled. VReload ships loose meshes and textures, which Fallout 4 VR ignores unless
+  `Documents\My Games\Fallout4VR\Fallout4Custom.ini` has:
+
+  ```ini
+  [Archive]
+  bInvalidateOlderFiles=1
+  sResourceDataDirsFinal=
+  ```
+
+  Without it, FRIK (which most VR players run) crashes a new game or a save load at `Fallout4VR.exe+0C9039C`
+  ([FRIK #106](https://github.com/rollingrock/Fallout-4-VR-Body/issues/106)).
 
 ## Installation (dev builds)
 

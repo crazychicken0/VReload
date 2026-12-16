@@ -139,7 +139,17 @@ VReload.dll  (F4SE VR plugin, C++23, CommonLibF4-VR / F4VRCommonFramework)
       its ammo type, and loaded/capacity, on change and every `fAmmoLogIntervalSec`. It reads
       only struct fields (`EquippedWeaponData::ammoCount`, `InstanceData::ammoCapacity`) and
       calls no game function, so it touches no unverified VR address. The DLL builds and its
-      unit tests pass. **Not yet run in game.**
+      unit tests pass.
+- [x] **Verified in game (2026-12-15, Vault 111 run, ~12 min, with FRIK, ROCK, Start Me Up):**
+      the counter is exact. Each shot is -1, and every reload, partial ones included
+      (11→12, 10→12, 9→12, 1→12), sets the full count in **one step**, not a round at a time,
+      for the box-mag 10mm. Melee (Baton) reads 0/0. No errors, no crash.
+- [x] Lessons: the probe must not read the player while a save or new game loads. F4SE's
+      NewGame message arrives *before* the world loads, so VReload waits for `LoadingMenu`
+      to close, plus 90 frames. Players need the `[Archive]` loose-files ini fix (FRIK #106).
+- [ ] Still to check: *when* during the reload animation the count jumps (start or end),
+      modded magazines' capacity, non-box-mag weapons (shotgun, energy, bolt-action),
+      ROCK dual-wield and drop, and save/load.
 - [ ] With ROCK dual-wielding, check how the second gun appears in the game data. The probe
       reads only the first equipped item (`equippedItems[0]`).
 - [ ] Inventory ammo count: `TESObjectREFR::GetInventoryObjectCount` has no `// VR:`
