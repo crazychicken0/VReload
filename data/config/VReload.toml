@@ -58,10 +58,10 @@ sShowSphere = "always"
 sShowIcon = "wheninside"
 
 
-# The mag well: a zone on the gun, measured from the weapon node, that the hand holding a
+# The mag well: a zone on the gun, at the magazine's mount in the weapon's mesh (turned with the gun), that the hand holding a
 # magazine reaches into. Shown while a magazine is in your hand.
 [VReload_MagWell]
-tZone = { pos = [0.0, 0.0, -6.0], scale = 14.0 }
+tZone = { pos = [0.0, 0.0, 0.0], scale = 14.0 }
 sShowSphere = "always"
 
 
@@ -126,4 +126,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 6
+iVersion = 7

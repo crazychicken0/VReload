@@ -30,7 +30,7 @@ namespace
      */
     game::WandActivationConfig magWellDefaults()
     {
-        auto zone = common::MatrixUtils::getTransform(0.0f, 0.0f, -6.0f, 0.0f, 0.0f, 0.0f);
+        auto zone = common::MatrixUtils::getTransform(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
         zone.scale = 14.0f;
         return {
             .zone = zone,

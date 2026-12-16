@@ -53,8 +53,12 @@ namespace vreload
         // the node the pouch zone is measured from, moved to the player body's off-side hip; null without a skeleton
         RE::NiNode* updatePouchAnchor();
 
-        // whether the offhand wand is inside the mag well this frame, which the well's config places on the weapon
-        [[nodiscard]] static bool isOffhandAtMagWell();
+        // the node the mag well zone is measured from: at the magazine's mount on the weapon's mesh, turned with the
+        // weapon; null with no weapon drawn
+        RE::NiNode* updateMagWellAnchor(const AmmoSnapshot& snap);
+
+        // whether the offhand wand is inside the mag well this frame, measured from its anchor
+        [[nodiscard]] static bool isOffhandAtMagWell(const RE::NiNode* parent);
 
         State _state = State::Seated;
         State _stateBeforeGrab = State::Seated;
@@ -66,6 +70,8 @@ namespace vreload
         bool _triggerSuppressed = false;
 
         RE::NiPointer<RE::NiNode> _pouchAnchor;
+        RE::NiPointer<RE::NiNode> _magWellAnchor;
+        std::uint32_t _magWellLoggedFormId = 0;
         game::WandActivationSphere _pouchSphere{ "VReload_Pouch" };
         game::WandActivationSphere _magWellSphere{ "VReload_MagWell" };
     };

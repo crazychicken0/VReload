@@ -17,13 +17,26 @@ namespace
     // the owner key of the buttons VReload takes from the game
     constexpr std::string_view SUPPRESS_KEY = "VReload_ManualReload";
 
-    RE::NiNode* magWellParent()
+    // the node of the weapon's mesh the magazine mounts at, by the names the meshes give it, the attach point first
+    constexpr std::array<std::string_view, 3> MAG_NODE_NAMES{ "P-Mag", "WeaponMagazine", "CON_Magazine" };
+
+    // where the well is put on a weapon whose mesh names none of them: under the weapon node's origin, in its space
+    const RE::NiPoint3 FALLBACK_MAG_WELL_OFFSET{ 0.0f, 0.0f, -6.0f };
+
+    // logs the nodes of the weapon's mesh, a line each, indented by depth: the names to look for on a weapon whose
+    // magazine is not found
+    void logWeaponNodes(const RE::NiAVObject* object, const int depth = 0)
     {
-        // the weapon's own node puts the well where the gun is drawn; the primary wand is the fallback
-        if (auto* weapon = game::getWeaponNode()) {
-            return weapon;
+        if (!object || depth > 16) {
+            return;
         }
-        return game::getPrimaryWandNode();
+        const auto& p = object->world.translate;
+        logger::info("  {:{}}{} [{:.1f}, {:.1f}, {:.1f}]", "", depth * 2, object->name.c_str(), p.x, p.y, p.z);
+        if (const auto* node = const_cast<RE::NiAVObject*>(object)->IsNode()) {
+            for (const auto& child : node->children) {
+                logWeaponNodes(child.get(), depth + 1);
+            }
+        }
     }
 }
 
@@ -147,10 +160,11 @@ namespace vreload
 
         // 3. insert at the mag well, or drop the magazine by letting go of grip elsewhere
         const auto& well = g_config.magWell;
+        auto* magWellAnchor = updateMagWellAnchor(snap);
         _magWellSphere.onFrameUpdate(
             game::WandActivationSphere::Frame{
-                .enabled = _state == State::MagInHand,
-                .node = magWellParent(),
+                .enabled = _state == State::MagInHand && magWellAnchor != nullptr,
+                .node = magWellAnchor,
                 .zone = well.zoneFor(game::isInPowerArmor()),
                 .bindings = {},
                 .entryHaptic = std::nullopt,
@@ -165,7 +179,7 @@ namespace vreload
             });
 
         if (_state == State::MagInHand) {
-            if (isOffhandAtMagWell()) {
+            if (isOffhandAtMagWell(magWellAnchor)) {
                 seat(snap);
             } else if (!input::controllers().isPressHeldDown(input::Hand::Offhand, vr::k_EButton_Grip)) {
                 logger::info("Manual reload: magazine dropped (grip released away from the mag well)");
@@ -279,9 +293,45 @@ namespace vreload
         return _pouchAnchor.get();
     }
 
-    bool ManualReload::isOffhandAtMagWell()
+    RE::NiNode* ManualReload::updateMagWellAnchor(const AmmoSnapshot& snap)
     {
-        const auto* parent = magWellParent();
+        auto* weapon = game::getWeaponNode();
+        if (!weapon) {
+            return nullptr;
+        }
+        RE::NiAVObject* magNode = nullptr;
+        std::string_view magNodeName;
+        for (const auto name : MAG_NODE_NAMES) {
+            if ((magNode = RE::NiNodeUtils::FindObject(weapon, name))) {
+                magNodeName = name;
+                break;
+            }
+        }
+
+        // once a weapon: where its well went and, to find the names of one that has none, the mesh's nodes
+        if (snap.weaponFormId != _magWellLoggedFormId) {
+            _magWellLoggedFormId = snap.weaponFormId;
+            if (magNode) {
+                logger::info("Manual reload: '{}' mag well at its mesh's '{}' node", snap.weaponName, magNodeName);
+            } else {
+                logger::warn("Manual reload: '{}' has no magazine node; the mag well is a guess under the weapon. Its nodes:", snap.weaponName);
+                logWeaponNodes(weapon);
+            }
+        }
+
+        if (!_magWellAnchor) {
+            // never attached to the scene: the zone only reads its world transform
+            _magWellAnchor = RE::NiPointer<RE::NiNode>(new RE::NiNode(0));
+        }
+        // turned with the weapon, whose axes the zone's offset is in; at the magazine's mount if the mesh has one
+        _magWellAnchor->world.rotate = weapon->world.rotate;
+        _magWellAnchor->world.scale = weapon->world.scale;
+        _magWellAnchor->world.translate = magNode ? magNode->world.translate : common::MatrixUtils::localToWorldPoint(weapon->world, FALLBACK_MAG_WELL_OFFSET);
+        return _magWellAnchor.get();
+    }
+
+    bool ManualReload::isOffhandAtMagWell(const RE::NiNode* parent)
+    {
         const auto* offhand = game::getOffhandWandNode();
         if (!parent || !offhand) {
             return false;

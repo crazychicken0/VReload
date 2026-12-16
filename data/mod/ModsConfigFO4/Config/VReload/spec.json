@@ -117,7 +117,7 @@
           "storage": { "path": ["VReload_MagWell"] },
           "keys": {
             "tZone": {
-              "default": { "pos": [0.0, 0.0, -6.0], "scale": 14.0 },
+              "default": { "pos": [0.0, 0.0, 0.0], "scale": 14.0 },
               "valueOptions": { "position": { "step": 0.5 }, "rotation": false, "scale": { "min": 4, "max": 40, "step": 0.5 } }
             },
             "sShowSphere": { "default": "always" }
