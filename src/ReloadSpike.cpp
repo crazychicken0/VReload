@@ -47,6 +47,8 @@ namespace vreload
         _lastCount = 0;
         _lastGunState = 0;
         _lastWeaponFormId = 0;
+        // the counts of the session before belong to its weapons; a load brings the saved state
+        _holsteredCounts.clear();
     }
 
     void ReloadSpike::onFrameUpdate(const AmmoSnapshot& snap)
@@ -54,6 +56,21 @@ namespace vreload
         const auto gunState = readGunState();
         if (g_config.logGunState && gunState != _lastGunState) {
             logger::info("Gun state: {} -> {}", gunStateName(_lastGunState), gunStateName(gunState));
+        }
+
+        // a weapon put away keeps the rounds it had; the game refills it when it is drawn again
+        if (_lastWeaponFormId != 0 && snap.weaponFormId != _lastWeaponFormId) {
+            _holsteredCounts[_lastWeaponFormId] = _lastCount;
+        }
+        if (snap.hasWeapon && snap.weaponFormId != _lastWeaponFormId) {
+            const auto it = _holsteredCounts.find(snap.weaponFormId);
+            if (it != _holsteredCounts.end() && snap.ammoCount > it->second) {
+                logger::info("Re-equip refill: '{}' came back with {}, put away with {}", snap.weaponName, snap.ammoCount, it->second);
+                if (g_config.vetoVanillaReload) {
+                    ++_vetoCount;
+                    setLoadedAmmo(snap, it->second, "veto of the re-equip refill");
+                }
+            }
         }
 
         if (snap.hasWeapon) {

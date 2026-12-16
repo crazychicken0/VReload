@@ -59,5 +59,7 @@ namespace vreload
         std::chrono::steady_clock::time_point _lastGunStateChange;
         // the weapon of the last frame (0 for none): a count read after a swap is that weapon's, not a refill
         std::uint32_t _lastWeaponFormId = 0;
+        // the rounds each weapon had when it was put away, by form ID (one per weapon type in the spike), this session
+        std::unordered_map<std::uint32_t, std::uint32_t> _holsteredCounts;
     };
 }

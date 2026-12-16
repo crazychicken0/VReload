@@ -185,8 +185,16 @@ VReload.dll  (F4SE VR plugin, C++23, CommonLibF4-VR / F4VRCommonFramework)
       neither make nor lose rounds, since loaded rounds are a part of the carried count.
 - [x] Timing: the 2 reloads that showed the 'reloading' state refilled **~1000 ms** in,
       and the reload ran 1.0–1.8 s.
-- [ ] Still to check: an empty gun with the veto on (does the game retry the reload, or
-      fire?), save/load keeping the count, a weapon swap, and the HUD display after a veto.
+- [x] Verified (2026-12-15): an empty gun with the veto on stays empty. The game retried the
+      auto-reload 3 times (0→12), and each was undone. Save/load keeps the count (11 → 11).
+      The user saw the HUD stay right. No crash.
+- [x] **Found: putting a gun away and drawing it refills it** (11 → 12/12 on re-equip),
+      which the per-frame veto missed. The spike now remembers each weapon's count when it is
+      put away and vetoes a higher count on the draw. Built, not yet tested. Later the counts
+      go in the co-save, so a weapon holstered across a save keeps them.
+- **Phase 1 is done (go):** VReload owns the loaded count, and the game's refills can be
+  undone. It took about 4 hours against the 1–2 weeks estimated, as FO4-CommonLib already
+  had the VR addresses it needed.
 - [ ] Block the vanilla reload for the equipped weapon and confirm nothing desyncs: the HUD
       ammo display, the inventory count, save/load, weapon swap.
 - [ ] Confirm "counter = 0, can't fire" works without the game auto-reloading. Some paths,
