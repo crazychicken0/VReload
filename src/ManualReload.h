@@ -47,6 +47,9 @@ namespace vreload
         // takes the reload button (the magazine release) and, on an empty gun, the trigger from the game, or gives them back
         void updateSuppression(bool reloadButton, bool trigger);
 
+        // the node the pouch zone is measured from, moved to the player body's off-side hip; null without a skeleton
+        RE::NiNode* updatePouchAnchor();
+
         // whether the offhand wand is inside the mag well this frame, which the well's config places on the weapon
         [[nodiscard]] static bool isOffhandAtMagWell();
 
@@ -59,6 +62,7 @@ namespace vreload
         vr::EVRButtonId _suppressedReleaseButton = vr::k_EButton_Grip;
         bool _triggerSuppressed = false;
 
+        RE::NiPointer<RE::NiNode> _pouchAnchor;
         game::WandActivationSphere _pouchSphere{ "VReload_Pouch" };
         game::WandActivationSphere _magWellSphere{ "VReload_MagWell" };
     };

@@ -4,6 +4,7 @@
 #include "ReloadSpike.h"
 #include "core/common/MatrixUtils.h"
 #include "core/game/PlayerNodes.h"
+#include "vr/game/Skelly.h"
 #include "vr/game/VRPlayerNodes.h"
 #include "vr/input/VRControllersHaptic.h"
 #include "vr/input/VRControllersSuppressor.h"
@@ -71,12 +72,8 @@ namespace vreload
 
         if (!managed || !game::isWeaponDrawn()) {
             updateSuppression(false, false);
-            _pouchSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) {
-                return false;
-            });
-            _magWellSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) {
-                return false;
-            });
+            _pouchSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) { return false; });
+            _magWellSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) { return false; });
             return;
         }
 
@@ -103,10 +100,30 @@ namespace vreload
             logger::warn("Manual reload: the game reloaded through an input VReload doesn't block (refill vetoed); check kMagReleaseBinding");
         }
 
-        // 2. grab: grip in the pouch zone
-        _pouchSphere.onFrameUpdate(game::getRootNode(), g_config.pouch, [&](const input::InputBinding&) {
-            return grabFromPouch(snap);
-        });
+        // 2. grab: grip in the pouch zone, only once the magazine is out (the grip is the game's elsewhere)
+        const auto& pouch = g_config.pouch;
+        const bool canGrab = _state == State::Ejected;
+        auto* pouchAnchor = updatePouchAnchor();
+        _pouchSphere.onFrameUpdate(
+            game::WandActivationSphere::Frame{
+                .enabled = pouchAnchor != nullptr,
+                .node = pouchAnchor,
+                .zone = pouch.zoneFor(game::isInPowerArmor()),
+                .bindings = {
+                    { canGrab ? pouch.primary : input::DISABLED_BINDING, pouch.primaryHaptic },
+                    { canGrab ? pouch.secondary : input::DISABLED_BINDING, pouch.secondaryHaptic },
+                },
+                .entryHaptic = pouch.entryHaptic,
+                .showSphere = pouch.showSphere,
+                .sphereStyle = &pouch.sphereStyle,
+                .sphereOrientation = pouch.sphereOrientation,
+                .showIcon = pouch.showIcon,
+                .iconStyle = &pouch.iconStyle,
+                .showBindingIcon = pouch.showBindingIcon,
+                .bindingIconStyle = &pouch.bindingIconStyle,
+                .config = &pouch,
+            },
+            [&](const input::InputBinding&) { return grabFromPouch(snap); });
 
         // 3. insert at the mag well, or drop the magazine by letting go of grip elsewhere
         const auto& well = g_config.magWell;
@@ -123,9 +140,7 @@ namespace vreload
                 .showIcon = game::ActivationSphereVisibility::Never,
                 .config = &well,
             },
-            [](const input::InputBinding&) {
-                return false;
-            });
+            [](const input::InputBinding&) { return false; });
 
         if (_state == State::MagInHand) {
             if (isOffhandAtMagWell()) {
@@ -174,7 +189,8 @@ namespace vreload
 
     bool ManualReload::grabFromPouch(const AmmoSnapshot& snap)
     {
-        if (_state == State::MagInHand) {
+        // a magazine comes out of the pouch only once the gun's is out
+        if (_state != State::Ejected) {
             return false;
         }
         const auto carried = ReloadSpike::carriedAmmo();
@@ -198,6 +214,27 @@ namespace vreload
         input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Success);
         input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
         setState(State::Seated);
+    }
+
+    RE::NiNode* ManualReload::updatePouchAnchor()
+    {
+        // the hip joint of the off side (the top of its thigh bone), turned with the pelvis, as the player's body has
+        // them this frame (FRIK poses it): the leg's own turn would swing the pouch with every step
+        const bool leftHanded = RE::VRSettings::IsLeftHandedMode();
+        const auto hip = game::Skelly::findBoneWorldTransform(leftHanded ? "RLeg_Thigh" : "LLeg_Thigh");
+        const auto pelvis = game::Skelly::findBoneWorldTransform("Pelvis");
+        if (!hip || !pelvis) {
+            logger::sampleWarn(10000, "Manual reload: no hip bone in the player's skeleton; the ammo pouch is off");
+            return nullptr;
+        }
+        if (!_pouchAnchor) {
+            // never attached to the scene: the zone only reads its world transform
+            _pouchAnchor = RE::NiPointer<RE::NiNode>(new RE::NiNode(0));
+        }
+        _pouchAnchor->world.translate = hip->translate;
+        _pouchAnchor->world.rotate = pelvis->rotate;
+        _pouchAnchor->world.scale = pelvis->scale;
+        return _pouchAnchor.get();
     }
 
     bool ManualReload::isOffhandAtMagWell()

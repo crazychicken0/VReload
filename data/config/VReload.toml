@@ -44,10 +44,10 @@ bManualReload = true
 kMagReleaseBinding = { hand = "primary", type = "press", button = "grip" }
 
 
-# The ammo pouch: a zone at your off-side hip, measured from your feet. pos = [right, forward, up]
-# in game units (one is about 1.4 cm), scale is its diameter. Shown while you tune it.
+# The ammo pouch: a zone at your body's off-side hip joint (FRIK's player body), turned with the pelvis. pos moves it
+# from the joint in game units (one is about 1.4 cm), scale is its diameter. Shown while you tune it.
 [VReload_Pouch]
-tZone = { pos = [-12.0, 2.0, 68.0], scale = 20.0 }
+tZone = { pos = [0.0, 0.0, 0.0], scale = 20.0 }
 kPrimaryBinding = { hand = "offhand", type = "press", button = "grip", suppress = true }
 kSecondaryBinding = { type = "none" }
 sEntryHaptic = "Tick"
@@ -124,4 +124,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 3
+iVersion = 5

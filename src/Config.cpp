@@ -9,12 +9,12 @@ namespace
     constexpr auto MAG_WELL_SECTION = "VReload_MagWell";
 
     /**
-     * The ammo pouch's defaults: a zone at the off-side hip, measured from the player's root node (at the feet, facing
-     * the player's heading), where the offhand squeezes grip; drawn while tuning.
+     * The ammo pouch's defaults: a zone on the off-side hip joint of the player's body (FRIK's), turned with the pelvis,
+     * where the offhand squeezes grip; drawn while tuning. ManualReload moves the node it is measured from there.
      */
     game::WandActivationConfig pouchDefaults()
     {
-        auto zone = common::MatrixUtils::getTransform(-12.0f, 2.0f, 68.0f, 0.0f, 0.0f, 0.0f);
+        auto zone = common::MatrixUtils::getTransform(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
         zone.scale = 20.0f;
         return {
             .zone = zone,
