@@ -94,12 +94,21 @@
             "kPrimaryBinding": { "text": "Grab", "default": { "hand": "offhand", "type": "press", "button": "grip", "suppress": true } },
             "kSecondaryBinding": { "text": "Second", "default": { "type": "none" } },
             "tZone": {
-              "default": { "pos": [0.0, 0.0, 0.0], "scale": 20.0 },
+              "default": { "pos": [0.0, 0.0, 0.0], "scale": 24.0 },
               "valueOptions": { "position": { "step": 0.5 }, "rotation": false, "scale": { "min": 4, "max": 40, "step": 0.5 } }
             },
             "sShowIcon": { "default": "wheninside" },
             "sShowSphere": { "default": "always" }
           }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Pouch distance from hip",
+          "help": "How far out from your hip joint the ammo pouch sits, in game units.",
+          "default": 9.0,
+          "valueOptions": { "min": 0.0, "max": 25.0, "step": 0.5 },
+          "storage": { "path": ["VReload_Pouch", "fHipOutward"] }
         },
         {
           "type": "cf.activationSphere",

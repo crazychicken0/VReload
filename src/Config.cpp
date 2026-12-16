@@ -15,7 +15,7 @@ namespace
     game::WandActivationConfig pouchDefaults()
     {
         auto zone = common::MatrixUtils::getTransform(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
-        zone.scale = 20.0f;
+        zone.scale = 24.0f;
         return {
             .zone = zone,
             .primary = { .hand = input::Hand::Offhand, .type = input::ActivationType::Press, .button = vr::k_EButton_Grip, .suppress = true },
@@ -57,6 +57,7 @@ namespace vreload
         manualReload = config[DEFAULT_SECTION]["bManualReload"].value_or(true);
         magReleaseBinding = getInputBindingValue(config, DEFAULT_SECTION, "kMagReleaseBinding", DEFAULT_MAG_RELEASE_BINDING);
         pouch = loadWandActivationConfig(config, POUCH_SECTION, pouchDefaults());
+        pouchHipOutward = config[POUCH_SECTION]["fHipOutward"].value_or(9.0f);
         magWell = loadWandActivationConfig(config, MAG_WELL_SECTION, magWellDefaults());
     }
 }

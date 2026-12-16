@@ -70,7 +70,8 @@ namespace vreload
             _state = snap.ammoCount == 0 ? State::Ejected : State::Seated;
         }
 
-        if (!managed || !game::isWeaponDrawn()) {
+        // in a menu the buttons are the menu's (grip is its back button), and the gun still counts as drawn there
+        if (!managed || !game::isWeaponDrawn() || isMenuOpen()) {
             updateSuppression(false, false);
             _pouchSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) {
                 return false;
@@ -128,6 +129,21 @@ namespace vreload
                 .config = &pouch,
             },
             [&](const input::InputBinding&) { return grabFromPouch(snap); });
+
+        // a grip squeezed with the magazine out but away from the pouch: log how far away, to place the pouch
+        if (canGrab && pouchAnchor && _state == State::Ejected && input::controllers().isPressed(input::Hand::Offhand, vr::k_EButton_Grip)) {
+            if (const auto* offhand = game::getOffhandWandNode()) {
+                const auto center = common::MatrixUtils::localToWorldPoint(pouchAnchor->world, pouch.zoneFor(game::isInPowerArmor()).translate);
+                const auto local = common::MatrixUtils::worldToLocalPoint(pouchAnchor->world, offhand->world.translate);
+                const auto d = offhand->world.translate - center;
+                logger::info("Manual reload: grip away from the pouch, {:.1f} units from its center (radius {:.1f}); hand at [{:.1f}, {:.1f}, {:.1f}] in the pouch's space",
+                    std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z),
+                    pouch.zoneFor(game::isInPowerArmor()).scale * pouchAnchor->world.scale * SPHERE_BASE_RADIUS,
+                    local.x,
+                    local.y,
+                    local.z);
+            }
+        }
 
         // 3. insert at the mag well, or drop the magazine by letting go of grip elsewhere
         const auto& well = g_config.magWell;
@@ -222,6 +238,17 @@ namespace vreload
         setState(State::Seated);
     }
 
+    bool ManualReload::isMenuOpen()
+    {
+        if (game::isGameMenuTakingInput(true)) {
+            return true;
+        }
+        // the Pip-Boy on the wrist and the favorites wheel don't pause the game, but their buttons are their own (grip
+        // puts the weapon away on the wheel)
+        const auto* ui = RE::UI::GetSingleton();
+        return ui && (ui->GetMenuOpen("PipboyMenu") || ui->GetMenuOpen("FavoritesMenu") || ui->GetMenuOpen("LooksMenu"));
+    }
+
     RE::NiNode* ManualReload::updatePouchAnchor()
     {
         // the hip joint of the off side (the top of its thigh bone), turned with the pelvis, as the player's body has
@@ -237,7 +264,16 @@ namespace vreload
             // never attached to the scene: the zone only reads its world transform
             _pouchAnchor = RE::NiPointer<RE::NiNode>(new RE::NiNode(0));
         }
-        _pouchAnchor->world.translate = hip->translate;
+        // the joint is inside the thigh: push the pouch out to the outside of the hip, level, along the line from the
+        // pelvis's center through the joint (bone positions only, so the bones' axes don't matter)
+        auto outward = hip->translate - pelvis->translate;
+        outward.z = 0.0f;
+        const float length = std::sqrt(outward.x * outward.x + outward.y * outward.y);
+        auto position = hip->translate;
+        if (length > 0.001f) {
+            position += outward * (g_config.pouchHipOutward * pelvis->scale / length);
+        }
+        _pouchAnchor->world.translate = position;
         _pouchAnchor->world.rotate = pelvis->rotate;
         _pouchAnchor->world.scale = pelvis->scale;
         return _pouchAnchor.get();

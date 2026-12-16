@@ -37,6 +37,8 @@ namespace vreload
         input::InputBinding magReleaseBinding = DEFAULT_MAG_RELEASE_BINDING;
         // the ammo pouch, a zone on the body the offhand squeezes grip in, and the mag well, a zone on the weapon
         game::WandActivationConfig pouch;
+        // how far out from the hip joint the pouch sits, in game units, level, away from the pelvis's center
+        float pouchHipOutward = 9.0f;
         game::WandActivationConfig magWell;
 
     protected:

@@ -47,6 +47,9 @@ namespace vreload
         // takes the reload button (the magazine release) and, on an empty gun, the trigger from the game, or gives them back
         void updateSuppression(bool reloadButton, bool trigger);
 
+        // whether a game menu (the Pip-Boy too) has the buttons
+        [[nodiscard]] static bool isMenuOpen();
+
         // the node the pouch zone is measured from, moved to the player body's off-side hip; null without a skeleton
         RE::NiNode* updatePouchAnchor();
 
