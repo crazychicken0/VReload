@@ -16,23 +16,34 @@ It is achievable because the hard foundations already exist:
 | Native code injection into FO4VR | Yes | F4SE VR (F4SEVR 0.6.x) for runtime 1.2.72 |
 | Modern C++ reverse-engineered SDK | Yes | ArthurHub's **FO4-CommonFramework** (formerly F4VRCommonFramework; GPL-3.0 with a modding exception) on **FO4-CommonLib**, the base that recent FRIK builds use |
 | Hand/controller tracking, body IK | Yes | **FRIK** (rollingrock / ArthurHub), open source; also owns weapon offsets |
-| Physics hands, weapon grips | Yes | **ROCK** (brunocatani, RPS Suite, 2026): HIGGS-style physical hands, grabbing, and weapon grips that follow the animation. GPL, on GitHub. |
-| Animated reload hands | Yes | **PAPER** (same author, RPS Suite, 2026): the hands follow the weapon's *vanilla reload animation*, plus bolt/lever cycling and hammer cocking. It exposes reload stages through the "RPS SDK". **It does not do manual reloads: the reload is still button-triggered and animation-driven.** |
+| Physics hands, weapon grips | Yes | **ROCK** (brunocatani, RPS Suite, 2026): HIGGS-style physical hands, grabbing, weapon grips that follow the animation, **dual-wielding, and dropping guns**. GPL, on GitHub. |
+| Animated reload hands | Not useful | **PAPER** (same author) plays the flat-screen reload animations on FRIK's player mesh. It's still a button-triggered vanilla reload, with nothing VReload can build on. Treat it as a compatibility check only. |
 | Existing manual-reload mod for VR | **Not released (as of Dec 2026)** | "Virtual Reloads" is referenced as upcoming by Virtual Holsters' changelog and PAPER's page, and PAPER says it will work alongside it. Its author, features and status are unconfirmed. Flat-screen "manual reload" and BCR mods don't apply; BCR is reported not to work in FO4VR. |
 
 ### The landscape changes the plan
-The user's own mod list already runs FRIK + ROCK + PAPER, which is likely what VReload's
-players will run. So:
-1. **Integrate, don't compete.** VReload should get hand transforms and grab state from ROCK
-   where it's present, and use PAPER's RPS SDK reload stages instead of hooking the same
-   things. When it's installed, PAPER animates a *vanilla* reload, but VReload replaces that
-   reload, so per-weapon either VReload or PAPER owns the reload. That needs a handshake
-   (open question 5).
-2. **Watch "Virtual Reloads."** If it ships and does mag-in-hand reloading, VReload's reason
+FRIK + ROCK is likely what VReload's players will run. So:
+1. **Design around ROCK, and keep working without it.** ROCK changes basic assumptions:
+   - **Dual-wielding:** the off hand may hold a second gun, so "off hand grabs a mag" isn't
+     always possible. Each gun needs its own reload state. When both hands are full, reload
+     one gun by holstering or dropping the other, or by bringing the two guns together, as in
+     some VR shooters (open question 5).
+   - **Dropping guns:** the equipped weapon can leave the hand while still equipped. That
+     affects any per-weapon state (a mag half-inserted, an unchambered gun) and the "weapon
+     hand" a mag well is measured against. On drop, put any mag in progress back.
+   - **Grab conflicts:** ROCK owns the grip button for grabbing things in the world. The
+     pouch grab and mag insert must not also start a ROCK grab, or must go through ROCK's
+     API if it has one. A ROCK-physics mag (a real havok object you can drop and pick back
+     up) would be ideal for v2.
+   - **Hand transforms:** take them from ROCK when present (its physics hands can lag behind
+     the controller), otherwise from FRIK or the raw wand nodes.
+2. **PAPER:** no integration. If VReload suppresses the vanilla reload for a managed weapon,
+   PAPER should never see one, so just test the two together.
+3. **Watch "Virtual Reloads."** If it ships and does mag-in-hand reloading, VReload's reason
    to exist narrows to what it doesn't cover. Check its status before Phase 2. Until then,
    Phases 0–1 (ammo control) are useful either way.
-3. **Read ROCK's and PAPER's source** (GPL, brunocatani on GitHub) before writing hand or
-   grab code. They've already solved hand-node access on top of FRIK.
+4. **Read ROCK's source** (GPL, brunocatani on GitHub) before writing hand or grab code,
+   especially how it tracks the dual-wield and dropped-weapon state, and whether it exposes
+   an API for other plugins.
 
 ### Why it's hard
 1. **The engine has no "magazine" object.** The ammo in a weapon is just a counter on the
@@ -77,7 +88,7 @@ players will run. So:
 4. **Chamber:** if the gun was run dry, grab and pull the **charging handle / slide zone**,
    or press a "slide release" button. Optional setting; it can be turned off for casual play.
 5. **Fallback:** weapons we can't classify, or that have no mag node, use the vanilla reload,
-   unchanged.
+   unchanged. So does dual-wielding with ROCK, in v1.
 
 All zones, radii, buttons and toggles live in `VReload.ini`. Per-weapon overrides go in
 `Data/F4SE/Plugins/VReload/weapons/*.json`, keyed by form ID or editor ID, in the same
@@ -129,6 +140,8 @@ VReload.dll  (F4SE VR plugin, C++23, CommonLibF4-VR / F4VRCommonFramework)
       only struct fields (`EquippedWeaponData::ammoCount`, `InstanceData::ammoCapacity`) and
       calls no game function, so it touches no unverified VR address. The DLL builds and its
       unit tests pass. **Not yet run in game.**
+- [ ] With ROCK dual-wielding, check how the second gun appears in the game data. The probe
+      reads only the first equipped item (`equippedItems[0]`).
 - [ ] Inventory ammo count: `TESObjectREFR::GetInventoryObjectCount` has no `// VR:`
       marker in FO4-CommonLib, so verify it on VR before calling it.
 - [ ] Debug workflow: attach a debugger to `Fallout4VR.exe`. Use x64dbg + ReClass/IDA or
@@ -184,7 +197,7 @@ Ship in this order and keep the vanilla fallback for anything not yet done:
       in-game "calibrate" mode, as with FRIK's weapon repositioning, that writes the JSON for you.
 - [ ] Community patch packs for popular gun mods.
 - [ ] MCM (if MCM works in VR for the target setup) or INI-only settings.
-- [ ] Compatibility pass: FRIK, Virtual Holsters, Better Scopes VR, VR Weapon Overhaul,
+- [ ] Compatibility pass: FRIK, ROCK (dual-wield, drop, grabs), PAPER, Virtual Holsters, Better Scopes VR, VR Weapon Overhaul,
       FO4VR MTO, Tactical Reload style mods (these probably conflict and are best
       disabled for managed weapons).
 
@@ -202,23 +215,28 @@ Ship in this order and keep the vanilla fallback for anything not yet done:
 | The game re-triggers reload on empty (auto-reload, VATS) | Desync, double reloads | Hook every reload entry point, not only the input. Phase 1 gate. |
 | Mag node can't be found on many modded meshes | Invisible mags | Fall back to a generic mag mesh per ammo type, plus the JSON override and calibrate mode. |
 | FRIK changes break the hand-node assumptions | Crash or misplaced zones | Prefer the FRIK API. Read nodes defensively; version-check FRIK at load. |
+| ROCK grabs the mag, the gun or the world when we use grip | Broken grabs, guns flung away | Use ROCK's API if it has one; otherwise pick non-conflicting default bindings and test with ROCK in Phase 2. |
+| ROCK dual-wield or dropped gun leaves state inconsistent | Can't fire, ammo lost | Key reload state per weapon instance; reset it on drop, unequip and hand-swap. Fall back to the vanilla reload while dual-wielding in v1. |
 | Save-game corruption | Players stuck | Never persist custom data in the save for v1. Hold state in memory only and restore a sane counter on load. |
 | Performance | Stutter in VR | All work runs per frame on one weapon. Avoid allocations in the hot path. |
 
 ---
 
 ## 6. Open questions to answer early
-1. Use F4VRCommonFramework directly, or bare CommonLibF4-VR? (Lean towards the framework:
-   it's MIT-licensed, maintained by a FRIK maintainer, and already solves VR node access.)
+1. ~~Framework or bare CommonLib?~~ **Decided:** FO4-CommonFramework (GPL-3.0 with a modding
+   exception, so VReload is GPL too).
 2. Does FRIK expose an inter-plugin API for hand and weapon transforms in its current release?
 3. Where should the reload input be swallowed: the OpenVR layer or the game's input handler?
 4. Should leftover rounds in ejected mags be tracked per mag, as a "mag inventory"? That
    would be a v2 feature and needs save persistence.
-5. How do VReload and PAPER agree on who owns a weapon's reload? Options: VReload suppresses
-   the vanilla reload, so PAPER never sees one; or VReload talks to PAPER through the RPS SDK.
-   Ask the RPS Suite author (Discord) whether a "reload owned by another mod" hook exists or
-   is planned.
-6. What is "Virtual Reloads" (author, scope, release date)? Ask in the FO4VR modding Discords.
+5. With ROCK dual-wielding, what's the reload flow when both hands hold guns? Candidates:
+   fall back to the vanilla reload while dual-wielding; holster or drop one gun first; or
+   brace one gun against the body, or tap the two guns together, to swap mags. Prototype the
+   simplest one (fallback) first.
+6. Does ROCK expose a plugin API (hand transforms, held-object state, "don't grab here"
+   zones), or do we read its state another way? Ask its author (Discord) if the source
+   doesn't answer it.
+7. What is "Virtual Reloads" (author, scope, release date)? Ask in the FO4VR modding Discords.
 
 ---
 
