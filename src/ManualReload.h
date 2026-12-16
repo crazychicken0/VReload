@@ -63,6 +63,7 @@ namespace vreload
         State _state = State::Seated;
         State _stateBeforeGrab = State::Seated;
         std::uint32_t _weaponFormId = 0;
+        std::chrono::steady_clock::time_point _seatedAt;
 
         bool _reloadButtonSuppressed = false;
         input::Hand _suppressedReleaseHand = input::Hand::Primary;

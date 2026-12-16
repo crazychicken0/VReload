@@ -17,6 +17,9 @@ namespace
     // the owner key of the buttons VReload takes from the game
     constexpr std::string_view SUPPRESS_KEY = "VReload_ManualReload";
 
+    // how long after a seat the magazine release is ignored
+    constexpr auto SEAT_EJECT_LOCKOUT = std::chrono::milliseconds(500);
+
     // the node of the weapon's mesh the magazine mounts at, by the names the meshes give it, the attach point first
     constexpr std::array<std::string_view, 3> MAG_NODE_NAMES{ "P-Mag", "WeaponMagazine", "CON_Magazine" };
 
@@ -101,7 +104,10 @@ namespace vreload
 
         // 1. eject: the magazine release, which is the game's reload button, read here before the game would see it
         if (input::controllers().check(g_config.magReleaseBinding)) {
-            if (_state == State::Seated) {
+            // a press just after a seat is the gun hand's grip squeezed by the reach to the well, not a release
+            if (std::chrono::steady_clock::now() - _seatedAt < SEAT_EJECT_LOCKOUT) {
+                logger::info("Manual reload: magazine release ignored, just after a seat");
+            } else if (_state == State::Seated) {
                 eject(snap, "magazine release");
             } else {
                 input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
@@ -249,6 +255,7 @@ namespace vreload
         ReloadSpike::setLoadedAmmo(snap, fill, "magazine seated");
         input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Success);
         input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
+        _seatedAt = std::chrono::steady_clock::now();
         setState(State::Seated);
     }
 
@@ -308,11 +315,41 @@ namespace vreload
             }
         }
 
-        // once a weapon: where its well went and, to find the names of one that has none, the mesh's nodes
-        if (snap.weaponFormId != _magWellLoggedFormId) {
+        // the node is the magazine's mount, its top, inside the gun (in the grip, on a pistol): the magazine goes in at
+        // its other end, as far past the mount as the mount is from the center of the magazine's mesh
+        RE::NiPoint3 magWellPoint;
+        bool magEndFound = false;
+        if (magNode) {
+            const auto& mount = magNode->world.translate;
+            const auto& bound = magNode->worldBound;
+            const auto toCenter = bound.center - mount;
+            const float distance = std::sqrt(toCenter.x * toCenter.x + toCenter.y * toCenter.y + toCenter.z * toCenter.z);
+            // a bound that is unset or not around the mount is not the magazine's
+            magEndFound = bound.fRadius > 0.5f && bound.fRadius < 40.0f && distance > 0.5f && distance < 40.0f;
+            magWellPoint = magEndFound ? mount + toCenter * 2.0f : mount;
+        } else {
+            magWellPoint = common::MatrixUtils::localToWorldPoint(weapon->world, FALLBACK_MAG_WELL_OFFSET);
+        }
+
+        // once a weapon, when its mesh is there (a weapon just drawn has none yet): where its well went and, to find
+        // the names of one that has none, the mesh's nodes
+        if (snap.weaponFormId != _magWellLoggedFormId && !weapon->children.empty()) {
             _magWellLoggedFormId = snap.weaponFormId;
             if (magNode) {
-                logger::info("Manual reload: '{}' mag well at its mesh's '{}' node", snap.weaponName, magNodeName);
+                const auto local = common::MatrixUtils::worldToLocalPoint(weapon->world, magWellPoint);
+                const auto mountLocal = common::MatrixUtils::worldToLocalPoint(weapon->world, magNode->world.translate);
+                logger::info("Manual reload: '{}' magazine at its mesh's '{}' node, mount [{:.1f}, {:.1f}, {:.1f}], bound radius {:.1f}; mag well {} at [{:.1f}, {:.1f}, "
+                             "{:.1f}] (weapon space)",
+                    snap.weaponName,
+                    magNodeName,
+                    mountLocal.x,
+                    mountLocal.y,
+                    mountLocal.z,
+                    magNode->worldBound.fRadius,
+                    magEndFound ? "at the magazine's end" : "at the mount (no usable bound)",
+                    local.x,
+                    local.y,
+                    local.z);
             } else {
                 logger::warn("Manual reload: '{}' has no magazine node; the mag well is a guess under the weapon. Its nodes:", snap.weaponName);
                 logWeaponNodes(weapon);
@@ -323,10 +360,10 @@ namespace vreload
             // never attached to the scene: the zone only reads its world transform
             _magWellAnchor = RE::NiPointer<RE::NiNode>(new RE::NiNode(0));
         }
-        // turned with the weapon, whose axes the zone's offset is in; at the magazine's mount if the mesh has one
+        // turned with the weapon, whose axes the zone's offset is in; at the magazine's open end if the mesh has one
         _magWellAnchor->world.rotate = weapon->world.rotate;
         _magWellAnchor->world.scale = weapon->world.scale;
-        _magWellAnchor->world.translate = magNode ? magNode->world.translate : common::MatrixUtils::localToWorldPoint(weapon->world, FALLBACK_MAG_WELL_OFFSET);
+        _magWellAnchor->world.translate = magWellPoint;
         return _magWellAnchor.get();
     }
 
