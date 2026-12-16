@@ -12,10 +12,13 @@ namespace vreload
         std::uint32_t weaponFormId = 0;
         std::string weaponName;
         std::string ammoName;
-        std::uint32_t ammoCount = 0;     // EquippedWeaponData::ammoCount: rounds in the magazine
-        std::uint32_t ammoCapacity = 0;  // the instance's capacity, as modded (0 for melee/unarmed)
+        std::uint32_t ammoCount = 0; // EquippedWeaponData::ammoCount: rounds in the magazine
+        std::uint32_t ammoCapacity = 0; // the instance's capacity, as modded (0 for melee/unarmed)
 
-        bool sameLoadout(const AmmoSnapshot& other) const { return hasWeapon == other.hasWeapon && weaponFormId == other.weaponFormId; }
+        bool sameLoadout(const AmmoSnapshot& other) const
+        {
+            return hasWeapon == other.hasWeapon && weaponFormId == other.weaponFormId;
+        }
     };
 
     /**
@@ -28,9 +31,17 @@ namespace vreload
         static AmmoSnapshot read();
 
         void onFrameUpdate(float logIntervalSec);
-        void reset() { _last = {}; _lastPeriodicLog = {}; }
 
-        const AmmoSnapshot& last() const { return _last; }
+        void reset()
+        {
+            _last = {};
+            _lastPeriodicLog = {};
+        }
+
+        const AmmoSnapshot& last() const
+        {
+            return _last;
+        }
 
     private:
         AmmoSnapshot _last;
