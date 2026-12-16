@@ -20,10 +20,6 @@ With Mod Organizer 2: set `COPY_PLUGIN_BASE_PATH` in `CMakeUserPresets.json` to 
 `.../mods/VReload`) with `POST_BUILD_COPY_PLUGIN` on. Every build then copies the DLL to `F4SE/Plugins/` and `data/mod/`
 beside it. Enable the mod in MO2 and run `f4sevr_loader` from MO2.
 
-**MO2 load-order fix:** MO2 leaves `Fallout4_VR.esm` out of `plugins.txt`, so Fallout 4 VR loads it after every other
-plugin, which crashes a new game when any `.esp` is enabled. Add [tools/Launch-FO4VR.ps1](tools/Launch-FO4VR.ps1) as an MO2
-executable and launch through it: it puts `*Fallout4_VR.esm` first, then starts `f4sevr_loader.exe`.
-
 The log is `Documents\My Games\Fallout4VR\F4SE\VReload.log`. Phase 0 writes `Equipped:`, `Ammo changed:` and `Tick:`
 lines there.
 
