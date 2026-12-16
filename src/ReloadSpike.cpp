@@ -46,6 +46,7 @@ namespace vreload
         _refillSeen = false;
         _lastCount = 0;
         _lastGunState = 0;
+        _lastWeaponFormId = 0;
     }
 
     void ReloadSpike::onFrameUpdate(const AmmoSnapshot& snap)
@@ -61,14 +62,22 @@ namespace vreload
                 onReloadStarted(snap);
             }
 
-            // the refill: the count goes up while (or right after) the vanilla reload runs
-            if (_reloading && snap.ammoCount > _lastCount) {
-                const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - _reloadStart).count();
-                logger::info("Reload refill: {} -> {} at {} ms into the reload (gun state '{}')", _lastCount, snap.ammoCount, ms, gunStateName(gunState));
+            // the refill, found by the count itself: in VR the reload never puts the gun state in "reloading", so any rise
+            // of the same weapon's count that VReload didn't make is the game's (VReload's own sets are in _lastCount)
+            if (snap.weaponFormId == _lastWeaponFormId && snap.ammoCount > _lastCount) {
+                const auto msSinceStateChange = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - _lastGunStateChange).count();
+                logger::info("Vanilla refill: '{}' {} -> {} (gun state '{}', {} ms after it changed) carried={} buttons held: {}",
+                    snap.weaponName,
+                    _lastCount,
+                    snap.ammoCount,
+                    gunStateName(gunState),
+                    msSinceStateChange,
+                    carriedAmmo(),
+                    heldButtons());
                 _refillSeen = true;
                 if (g_config.vetoVanillaReload) {
                     ++_vetoCount;
-                    setLoadedAmmo(snap, _countAtReloadStart, "veto of the vanilla refill");
+                    setLoadedAmmo(snap, _lastCount, "veto of the vanilla refill");
                 }
             }
 
@@ -82,9 +91,14 @@ namespace vreload
             _reloading = false;
         }
 
+        if (gunState != _lastGunState) {
+            _lastGunStateChange = std::chrono::steady_clock::now();
+        }
         _lastGunState = gunState;
         // read again: a veto or a debug binding may have changed it this frame
-        _lastCount = AmmoProbe::read().ammoCount;
+        const auto after = AmmoProbe::read();
+        _lastCount = after.ammoCount;
+        _lastWeaponFormId = after.hasWeapon ? after.weaponFormId : 0;
     }
 
     void ReloadSpike::onReloadStarted(const AmmoSnapshot& snap)
@@ -100,15 +114,13 @@ namespace vreload
     {
         _reloading = false;
         const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - _reloadStart).count();
-        logger::info("Reload ended after {} ms: loaded={}/{} carried={} refill seen: {}", ms, snap.ammoCount, snap.ammoCapacity, carriedAmmo(), _refillSeen);
-        // a refill that lands after the gun state leaves "reloading" is caught by keeping the window open one more check
-        if (!_refillSeen && snap.ammoCount > _countAtReloadStart) {
-            logger::info("Reload refill landed as the state changed: {} -> {}", _countAtReloadStart, snap.ammoCount);
-            if (g_config.vetoVanillaReload) {
-                ++_vetoCount;
-                setLoadedAmmo(snap, _countAtReloadStart, "veto of the vanilla refill");
-            }
-        }
+        logger::info("Reload ended after {} ms: loaded={}/{} (was {}) carried={} refill seen: {}",
+            ms,
+            snap.ammoCount,
+            snap.ammoCapacity,
+            _countAtReloadStart,
+            carriedAmmo(),
+            _refillSeen);
     }
 
     void ReloadSpike::handleDebugBindings(const AmmoSnapshot& snap)

@@ -166,7 +166,16 @@ VReload.dll  (F4SE VR plugin, C++23, CommonLibF4-VR / F4VRCommonFramework)
       long-press A empties the mag, double-press A fills it from carried ammo, both through
       `Actor::SetCurrentAmmoCount` (VR: checked), falling back to writing the field.
       `bVetoVanillaReload` puts the count back after a vanilla refill: the first, crude block.
-- [ ] Write the ammo counter from the plugin (a debug hotkey fills or empties the mag).
+- [x] **Write the ammo counter from the plugin: verified in game (2026-12-15).**
+      `SetCurrentAmmoCount` took on the first call both ways (10→0, 0→12, carried=74), with
+      no fallback write. Firing then counted down from 12, and the user saw the display and
+      firing behave correctly.
+- [x] **Finding: VR's reload never enters `GUN_STATE::kReloading`.** A vanilla 9→12 refill
+      happened while the gun state went fireSighted → sighted → drawn, so a watcher of the gun
+      state misses every reload. The spike now finds the refill by the count itself: a rise
+      of the same weapon's count that VReload didn't make. To learn when a reload *starts*,
+      next try the player's animation graph events or `PlayerWeaponReloadEvent`.
+- [ ] Veto of the vanilla refill: rebuilt on count detection, not yet tested.
 - [ ] Block the vanilla reload for the equipped weapon and confirm nothing desyncs: the HUD
       ammo display, the inventory count, save/load, weapon swap.
 - [ ] Confirm "counter = 0, can't fire" works without the game auto-reloading. Some paths,

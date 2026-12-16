@@ -56,5 +56,8 @@ namespace vreload
         bool _refillSeen = false;
         std::uint32_t _vetoCount = 0;
         std::uint32_t _lastGunState = 0;
+        std::chrono::steady_clock::time_point _lastGunStateChange;
+        // the weapon of the last frame (0 for none): a count read after a swap is that weapon's, not a refill
+        std::uint32_t _lastWeaponFormId = 0;
     };
 }
