@@ -175,7 +175,11 @@ VReload.dll  (F4SE VR plugin, C++23, CommonLibF4-VR / F4VRCommonFramework)
       state misses every reload. The spike now finds the refill by the count itself: a rise
       of the same weapon's count that VReload didn't make. To learn when a reload *starts*,
       next try the player's animation graph events or `PlayerWeaponReloadEvent`.
-- [ ] Veto of the vanilla refill: rebuilt on count detection, not yet tested.
+- [x] Count-based refill detection verified (2026-12-15): it caught all 4 vanilla reloads.
+      The gun state at the refill was 'sighted' 3 times and 'reloading' once, so the state
+      is unreliable. "Buttons held" was always none: whatever starts the reload is released
+      before the refill.
+- [ ] Veto of the vanilla refill: not yet tested in game.
 - [ ] Block the vanilla reload for the equipped weapon and confirm nothing desyncs: the HUD
       ammo display, the inventory count, save/load, weapon swap.
 - [ ] Confirm "counter = 0, can't fire" works without the game auto-reloading. Some paths,
