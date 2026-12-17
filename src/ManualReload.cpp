@@ -44,9 +44,13 @@ namespace
                 continue;
             }
             std::string name = child->name.c_str();
-            std::ranges::transform(name, name.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            std::ranges::transform(name, name.begin(), [](const unsigned char c) {
+                return static_cast<char>(std::tolower(c));
+            });
             constexpr std::array<std::string_view, 6> ROUND_WORDS{ "bullet", "casing", "round", "shell", "cartridge", "ammo" };
-            if (std::ranges::none_of(ROUND_WORDS, [&](const std::string_view word) { return name.contains(word); })) {
+            if (std::ranges::none_of(ROUND_WORDS, [&](const std::string_view word) {
+                    return name.contains(word);
+                })) {
                 return false;
             }
         }

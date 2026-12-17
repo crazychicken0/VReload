@@ -155,7 +155,13 @@ namespace vreload
         const auto middle = common::MatrixUtils::worldToLocalPoint(offhand->world, common::MatrixUtils::localToWorldPoint(world, magazine.centerInMagazine));
         const auto palmOffset = common::MatrixUtils::worldToLocalPoint(offhand->world, world.translate) - local.translate;
         logger::info("Manual reload: magazine shown in the offhand ('{}'), its middle at [{:.1f}, {:.1f}, {:.1f}], the palm at [{:.1f}, {:.1f}, {:.1f}] (offhand wand space)",
-            magazine.object->name.c_str(), middle.x, middle.y, middle.z, palmOffset.x, palmOffset.y, palmOffset.z);
+            magazine.object->name.c_str(),
+            middle.x,
+            middle.y,
+            middle.z,
+            palmOffset.x,
+            palmOffset.y,
+            palmOffset.z);
     }
 
     void MagazineVisuals::removeInHand()
