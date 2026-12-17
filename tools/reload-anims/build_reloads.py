@@ -210,12 +210,58 @@ def build(path):
             steps.insert(k + 1, {"kind": "insert", "driver": "", "t0": round(a, 3), "t1": round(max(b, a + 0.1), 3),
                                  "path": [[round(v, 2) for v in point]], "load": True})
 
-    # a hinge that opens onto the loading (a break action's barrels, a flare gun's, a cylinder) falls open by itself, as
-    # a real one does when its latch is pressed; a bolt is worked by hand
+    # a part that turns about its own origin in a step (a hinge, a crane, a crank) rather than sliding: its origin stays
+    # put while its grab point travels. Its pivot and axis, in the weapon's space, and how far it turns
+    def turning(s):
+        track = tracks.get(s["driver"])
+        if not track:
+            return None
+        ka, kb = index_at(s["t0"]), index_at(s["t1"])
+        origins = [apply(track[i][0], [0.0, 0.0, 0.0]) for i in range(ka, kb + 1) if track[i]]
+        if len(origins) < 2 or max(math.dist(o, origins[0]) for o in origins) > 1.5:
+            return None
+        pivot = origins[0]
+        arms = [[p[j] - pivot[j] for j in range(3)] for p in s["path"]]
+        axis = [0.0, 0.0, 0.0]
+        for u, v in zip(arms, arms[1:]):
+            c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+            axis = [axis[j] + c[j] for j in range(3)]
+        norm = math.sqrt(sum(a * a for a in axis))
+        if norm < 1e-6:
+            return None
+        axis = [a / norm for a in axis]
+
+        def flat(u):
+            d = sum(u[j] * axis[j] for j in range(3))
+            return [u[j] - d * axis[j] for j in range(3)]
+
+        swept = 0.0
+        for u, v in zip(arms, arms[1:]):
+            fu, fv = flat(u), flat(v)
+            lu, lv = math.sqrt(sum(x * x for x in fu)), math.sqrt(sum(x * x for x in fv))
+            if lu > 1e-6 and lv > 1e-6:
+                swept += math.degrees(math.acos(max(-1.0, min(1.0, sum(fu[j] * fv[j] for j in range(3)) / (lu * lv)))))
+        return pivot, axis, swept
+
+    # a hinge that swings open onto the loading (a break action's barrels, a flare gun's, a revolver's cylinder) falls
+    # open by itself, as a real one does when its latch is pressed; a part that slides (a bolt, a tank, a slide) or barely
+    # turns (a bolt's handle lifted) is worked by hand
     for k in range(len(steps) - 1):
         s, after = steps[k], steps[k + 1]
-        if s["kind"] == "move" and s["driver"] != "WeaponBolt" and after["kind"] == "insert" and after.get("load"):
-            s["opens"] = True
+        if s["kind"] == "move" and not s.get("closes") and after["kind"] == "insert" and after.get("load"):
+            t = turning(s)
+            if t and t[2] >= 25.0:
+                s["opens"] = True
+
+    # a crank, wound round and round (the laser musket's): the hand winds it about its pivot, followed by the angle it
+    # has gone round, not by the nearest point of a small circle
+    for s in steps:
+        if s["kind"] == "move" and not s.get("opens") and not s.get("closes"):
+            t = turning(s)
+            if t and t[2] >= 150.0:
+                s["pivot"] = [round(v, 3) for v in t[0]]
+                s["axis"] = [round(v, 4) for v in t[1]]
+                s["degrees"] = round(t[2], 1)
 
     # sounds: each SoundPlay in a step, at its place in the step (0..1)
     for i, f in enumerate(frames):
@@ -293,7 +339,7 @@ def main(argv):
             sounds = ", ".join(f"{x['sound']}@{x['at']}" for x in s.get("sounds", []))
             p = s["path"]
             print(f"   {s['t0']:5.2f}-{s['t1']:5.2f}s  {s['kind']:<6} {s['driver']:<22} {len(p):3d} points, "
-                  f"({p[0][0]:.1f},{p[0][1]:.1f},{p[0][2]:.1f}) -> ({p[-1][0]:.1f},{p[-1][1]:.1f},{p[-1][2]:.1f})  {sounds}{'  [closes]' if s.get('closes') else ''}{'  [opens]' if s.get('opens') else ''}")
+                  f"({p[0][0]:.1f},{p[0][1]:.1f},{p[0][2]:.1f}) -> ({p[-1][0]:.1f},{p[-1][1]:.1f},{p[-1][2]:.1f})  {sounds}{'  [closes]' if s.get('closes') else ''}{'  [opens]' if s.get('opens') else ''}{'  [crank ' + str(s['degrees']) + ' deg]' if s.get('degrees') else ''}")
         if not show and script["steps"]:
             os.makedirs(out, exist_ok=True)
             with open(os.path.join(out, name.replace(".ndjson", ".json")), "w", encoding="utf-8") as fh:

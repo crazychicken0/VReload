@@ -220,11 +220,35 @@ namespace vreload
         }
         const bool down = gripDown();
         if (!_grabbed) {
-            if (down && !_gripWasDown && distanceBetween(*palm, toPoint(step.path.at(_progress))) < GRAB_RADIUS) {
+            // a crank is taken anywhere round its handle's circle
+            const bool atPart =
+                distanceBetween(*palm, toPoint(step.path.at(_progress))) < GRAB_RADIUS || (step.degrees > 0.0f && distanceBetween(*palm, step.pivot) < GRAB_RADIUS * 1.5f);
+            if (down && !_gripWasDown && atPart) {
                 _grabbed = true;
                 input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Tick);
                 logger::info("Scripted reload: took the {}", step.driver);
             }
+            return;
+        }
+        if (step.degrees > 0.0f) {
+            if (!down || distanceBetween(*palm, step.pivot) > LOSE_DISTANCE) {
+                _grabbed = false;
+                _crankArm.reset();
+                return;
+            }
+            // the angle the hand goes round the pivot this frame, about the crank's axis: winding on adds, back takes off
+            auto arm = *palm - step.pivot;
+            arm = arm - step.axis * arm.Dot(step.axis);
+            if (arm.Length() < 0.5f) {
+                return; // on the axis: no direction
+            }
+            if (_crankArm) {
+                const auto cross = _crankArm->Cross(arm);
+                const float angle = std::atan2(cross.Dot(step.axis), _crankArm->Dot(arm)) * 57.29578f;
+                _crankWound = (std::max)(0.0f, _crankWound + angle);
+            }
+            _crankArm = arm;
+            _progress = (std::min)(1.0f, _crankWound / step.degrees);
             return;
         }
         if (step.path.length() < SHORT_MOVE) {
@@ -332,7 +356,11 @@ namespace vreload
             _ammoOut = false;
         }
 
-        const bool keepHold = _grabbed && _step + 1 < script.steps.size() && script.steps[_step + 1].kind == Kind::Move && script.steps[_step + 1].driver == step.driver;
+        // the hold carries on to the next step of the same part, or from one turn of a crank to the next
+        const bool keepHold = _grabbed && _step + 1 < script.steps.size() && script.steps[_step + 1].kind == Kind::Move &&
+                              (script.steps[_step + 1].driver == step.driver || (step.degrees > 0.0f && script.steps[_step + 1].degrees > 0.0f));
+        _crankArm.reset();
+        _crankWound = 0.0f;
         ++_step;
         _progress = 0.0f;
         _flicked = false;
@@ -551,7 +579,8 @@ namespace vreload
         if (step.kind == Kind::Insert) {
             at = _ammoEngaged ? 1.0f : step.path.progressWithLengthLeft(ENTRY_LENGTH);
         } else if (_grabbed) {
-            at = 1.0f;
+            // a crank's next bit of its circle, so a hand led there winds it; any other part's end
+            at = step.degrees > 0.0f ? (std::min)(1.0f, _progress + 0.12f) : 1.0f;
         }
         const auto target = common::MatrixUtils::localToWorldPoint(weapon->world, toPoint(step.path.at(at)));
         _status.targetWorld = { target.x, target.y, target.z };

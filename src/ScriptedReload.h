@@ -122,6 +122,9 @@ namespace vreload
         bool _flicked = false;
         // the rounds a break action or a cylinder threw out when it opened: hidden in its copy until the new ones are in
         std::vector<RE::NiPointer<RE::NiAVObject>> _spent;
+        // a crank: the hand's last arm from the pivot (flattened on the axis) and the angle wound so far
+        std::optional<RE::NiPoint3> _crankArm;
+        float _crankWound = 0.0f;
         RE::NiMatrix3 _lastRotation;
         bool _hasLastRotation = false;
 

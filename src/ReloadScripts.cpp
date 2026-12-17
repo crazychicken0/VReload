@@ -45,6 +45,13 @@ namespace
             step.t1 = s.value("t1", 0.0f);
             step.closes = s.value("closes", false);
             step.opens = s.value("opens", false);
+            if (s.contains("degrees") && s.contains("pivot") && s.contains("axis")) {
+                step.degrees = s.at("degrees").get<float>();
+                const auto& pv = s.at("pivot");
+                const auto& ax = s.at("axis");
+                step.pivot = RE::NiPoint3(pv[0].get<float>(), pv[1].get<float>(), pv[2].get<float>());
+                step.axis = RE::NiPoint3(ax[0].get<float>(), ax[1].get<float>(), ax[2].get<float>());
+            }
             std::vector<vreload::ReloadPath::Point> points;
             for (const auto& p : s.at("path")) {
                 points.push_back({ p[0].get<float>(), p[1].get<float>(), p[2].get<float>() });
