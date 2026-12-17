@@ -39,10 +39,27 @@ kFillMagBinding = { hand = "offhand", type = "doublepress", button = "a" }
 # while the gun is empty, so a pull on an empty gun clicks instead of reloading.
 bManualReload = true
 
+# Guns with a reload script (Data\F4SE\Plugins\VReload\Reloads, built from the game's own reload animations) are
+# reloaded step by step as that animation does it: the magazine release starts it, the offhand works each part
+# (a lever, a cover, the breech) along its path, and brings the ammo from the pouch to its port.
+bScriptedReloads = true
+
+# The step-by-step reload on guns whose magazine VReload knows too, in place of the magazine reload (with the bolt
+# or charging handle as its last step). Off while it is tested.
+bScriptedReloadsForMagazines = false
+
+# A step that closes the gun (a break action's barrels, a revolver's cylinder, a cover) is also done by flicking the
+# gun: how fast it has to turn, in degrees a second. Higher needs a harder flick.
+fFlickSpeed = 400.0
+
 # Record how the game's own reload holds every gun's magazine, unattended: VReload gives you each gun in turn,
 # plays its reload and writes the hold under [VReload_MagHolds]. Takes a few minutes; stand somewhere safe.
 # Turns itself off when done, and your own weapon comes back.
 bRecordHoldsForAllGuns = false
+
+# For a test run with no one at the game (tools\headless): load the newest save from the main menu, once a
+# run of the game. Leave it off to play.
+bAutoLoadLastSave = false
 
 # The magazine release: the button the game reloads with. Keep it on that button, or the game's
 # reload still runs (VReload then undoes its refill and logs a warning).
@@ -146,4 +163,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 11
+iVersion = 12

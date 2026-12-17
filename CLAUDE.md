@@ -56,6 +56,11 @@ Behavior in the game is tested by hand, in the game.
 | **Magazines** | [src/MagazineTable.h](src/MagazineTable.h), [src/MagazineAddons.h](src/MagazineAddons.h) / [.cpp](src/MagazineAddons.cpp) | Each magazine's open end, by shape name: the built-in vanilla table and add-on files |
 | **HoldSurvey** | [src/HoldSurvey.h](src/HoldSurvey.h) / [.cpp](src/HoldSurvey.cpp) | `bRecordHoldsForAllGuns`: gives the player each gun in turn and plays the game's reload, so MagazineVisuals records how its animation holds the magazine |
 | **ReloadAnimBlock** | [src/ReloadAnimBlock.h](src/ReloadAnimBlock.h) / [.cpp](src/ReloadAnimBlock.cpp) | Drops the player's reload animation events while the manual reload runs |
+| **ReloadRecorder** | [src/ReloadRecorder.h](src/ReloadRecorder.h) / [.cpp](src/ReloadRecorder.cpp) | Records the game's reload animation (the gun's parts, the hands, the animation events) to an `.ndjson` per gun, for `tools/reload-anims/` |
+| **ReloadScripts** | [src/ReloadScripts.h](src/ReloadScripts.h) / [.cpp](src/ReloadScripts.cpp), [src/ReloadPath.h](src/ReloadPath.h) / [.cpp](src/ReloadPath.cpp) | Loads the per-gun reload scripts (`Data\F4SE\Plugins\VReload\Reloads\*.json`, built by `tools/reload-anims/build_reloads.py`); ReloadPath is the plain-std path maths |
+| **ScriptedReload** | [src/ScriptedReload.h](src/ScriptedReload.h) / [.cpp](src/ScriptedReload.cpp) | The step-by-step reload a script describes: moves, ejects, inserts and loads by hand, the gun's moving parts shown as copies posed from the recording |
+
+Headless testing (no headset): [tools/headless/](tools/headless/) switches SteamVR to its null driver, starts the game into the newest save (`bAutoLoadLastSave`) and drives it with devbench; `Start-HeadlessGame.ps1 -Stop` gives the headset back. `Test-ScriptedReload.ps1` drives one gun's reload by VReload's devbench state (`scriptedReload`, `pouchWorld`).
 
 TODO: add a row for each component as the mod grows.
 

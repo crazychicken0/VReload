@@ -3,6 +3,7 @@
 #include "Config.h"
 #include "MagazineAddons.h"
 #include "MagazineTable.h"
+#include "ReloadScripts.h"
 #include "ReloadSpike.h"
 #include "core/common/MatrixUtils.h"
 #include "core/game/PlayerNodes.h"
@@ -126,6 +127,7 @@ namespace vreload
         _reloadButtonSuppressed = false;
         _triggerSuppressed = false;
         _visuals.clear();
+        _scripted.clear();
         _gunMagazine = {};
         _measuredMagazine.reset();
         _measuredFormId = 0;
@@ -134,6 +136,7 @@ namespace vreload
     void ManualReload::onSessionUnloading()
     {
         _visuals.clear();
+        _scripted.clear();
     }
 
     void ManualReload::setState(const State state)
@@ -157,6 +160,10 @@ namespace vreload
         // in a menu the buttons are the menu's (grip is its back button), and the gun still counts as drawn there
         if (!managed || !game::isWeaponDrawn() || isMenuOpen()) {
             updateSuppression(false, false);
+            // a gun put away ends a reload it was in (a menu only pauses it)
+            if (!managed || !game::isWeaponDrawn()) {
+                _scripted.clear();
+            }
             // the manual reload off: the game plays its own reload, whose animation shows how to hold the magazine
             if (!enabled && snap.hasWeapon && snap.ammoCapacity > 0 && game::isWeaponDrawn()) {
                 updateMagWellAnchor(snap);
@@ -183,6 +190,15 @@ namespace vreload
         auto* magWellAnchor = updateMagWellAnchor(snap);
         _gunMagazineKey = _gunMagazine.key;
 
+        // a gun whose reload is worked step by step, as the game's animation does it (a cell, a breech, a cylinder)
+        if (const auto* script = scriptFor(snap)) {
+            updateScripted(snap, *script);
+            return;
+        }
+        if (_scripted.isRunning()) {
+            _scripted.clear();
+        }
+
         // 1. eject: the magazine release, which is the game's reload button, read here before the game would see it
         if (input::controllers().check(g_config.magReleaseBinding)) {
             // a press just after a seat is the gun hand's grip squeezed by the reach to the well, not a release
@@ -208,28 +224,9 @@ namespace vreload
         // 2. grab: grip in the pouch zone, only once the magazine is out (the grip is the game's elsewhere)
         const auto& pouch = g_config.pouch;
         const bool canGrab = _state == State::Ejected;
-        auto* pouchAnchor = updatePouchAnchor();
-        _pouchSphere.onFrameUpdate(
-            game::WandActivationSphere::Frame{
-                // shown, and live, only while a magazine can be taken: after an eject, until the grab
-                .enabled = pouchAnchor != nullptr && canGrab,
-                .node = pouchAnchor,
-                .zone = pouch.zoneFor(game::isInPowerArmor()),
-                .bindings = {
-                    { canGrab ? pouch.primary : input::DISABLED_BINDING, pouch.primaryHaptic },
-                    { canGrab ? pouch.secondary : input::DISABLED_BINDING, pouch.secondaryHaptic },
-                },
-                .entryHaptic = pouch.entryHaptic,
-                .showSphere = pouch.showSphere,
-                .sphereStyle = &pouch.sphereStyle,
-                .sphereOrientation = pouch.sphereOrientation,
-                .showIcon = pouch.showIcon,
-                .iconStyle = &pouch.iconStyle,
-                .showBindingIcon = pouch.showBindingIcon,
-                .bindingIconStyle = &pouch.bindingIconStyle,
-                .config = &pouch,
-            },
-            [&](const input::InputBinding&) { return grabFromPouch(snap); });
+        auto* pouchAnchor = updatePouchSphere(canGrab, [&] {
+            return grabFromPouch(snap);
+        });
 
         // a grip squeezed with the magazine out but away from the pouch: log how far away, to place the pouch
         if (canGrab && pouchAnchor && _state == State::Ejected && input::controllers().isPressed(input::Hand::Offhand, vr::k_EButton_Grip)) {
@@ -279,6 +276,76 @@ namespace vreload
         }
 
         _visuals.onFrameUpdate(_gunMagazine, _state == State::Seated, _state == State::MagInHand);
+    }
+
+    const ReloadScript* ManualReload::scriptFor(const AmmoSnapshot& snap) const
+    {
+        if (!g_config.scriptedReloads) {
+            return nullptr;
+        }
+        const auto* script = ReloadScripts::find(snap.weaponFormId);
+        // a gun with a magazine VReload knows keeps the magazine reload, unless the scripts are asked for on those too
+        if (script && !_gunMagazineKey.empty() && !g_config.scriptedReloadsForMagazines) {
+            return nullptr;
+        }
+        return script;
+    }
+
+    void ManualReload::updateScripted(const AmmoSnapshot& snap, const ReloadScript& script)
+    {
+        // the magazine release starts the reload
+        if (input::controllers().check(g_config.magReleaseBinding)) {
+            if (!_scripted.start(snap, script)) {
+                input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
+            }
+        }
+        if (snap.ammoCount == 0 && input::controllers().isPressed(input::Hand::Primary, vr::k_EButton_SteamVR_Trigger)) {
+            logger::info("Manual reload: dry fire ({})", _scripted.describe());
+            input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
+        }
+        updatePouchSphere(_scripted.wantsAmmoFromPouch(), [&] {
+            return _scripted.takeAmmoFromPouch(snap);
+        });
+        _magWellSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) {
+            return false;
+        });
+        _scripted.onFrameUpdate(snap, script);
+        // the magazine reload's copies keep falling; nothing of it is shown
+        _gunMagazine = {};
+        _visuals.onFrameUpdate(_gunMagazine, true, false);
+    }
+
+    RE::NiNode* ManualReload::updatePouchSphere(const bool canGrab, const std::function<bool()>& grab)
+    {
+        const auto& pouch = g_config.pouch;
+        auto* pouchAnchor = updatePouchAnchor();
+        // the zone's middle, for devbench (a test puts the hand there)
+        _pouchWorld.reset();
+        if (pouchAnchor) {
+            _pouchWorld = common::MatrixUtils::localToWorldPoint(pouchAnchor->world, pouch.zoneFor(game::isInPowerArmor()).translate);
+        }
+        _pouchSphere.onFrameUpdate(
+            game::WandActivationSphere::Frame{
+                // shown, and live, only while something can be taken from it
+                .enabled = pouchAnchor != nullptr && canGrab,
+                .node = pouchAnchor,
+                .zone = pouch.zoneFor(game::isInPowerArmor()),
+                .bindings = {
+                    { canGrab ? pouch.primary : input::DISABLED_BINDING, pouch.primaryHaptic },
+                    { canGrab ? pouch.secondary : input::DISABLED_BINDING, pouch.secondaryHaptic },
+                },
+                .entryHaptic = pouch.entryHaptic,
+                .showSphere = pouch.showSphere,
+                .sphereStyle = &pouch.sphereStyle,
+                .sphereOrientation = pouch.sphereOrientation,
+                .showIcon = pouch.showIcon,
+                .iconStyle = &pouch.iconStyle,
+                .showBindingIcon = pouch.showBindingIcon,
+                .bindingIconStyle = &pouch.bindingIconStyle,
+                .config = &pouch,
+            },
+            [&](const input::InputBinding&) { return grab(); });
+        return pouchAnchor;
     }
 
     void ManualReload::updateSuppression(const bool reloadButton, const bool trigger)

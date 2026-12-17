@@ -1,0 +1,81 @@
+#pragma once
+
+#include "ReloadPath.h"
+
+namespace vreload
+{
+    /**
+     * A gun's reload as the game's own animation plays it, cut into the steps the player works by hand: built from the
+     * hold survey's recordings by tools/reload-anims/build_reloads.py and shipped as
+     * Data\F4SE\Plugins\VReload\Reloads\<form id>_<name>.json, read at game load.
+     */
+    struct ReloadScript
+    {
+        enum class Kind : std::uint8_t
+        {
+            Move, // the hand grabs a part of the gun (a lever, a bolt, a cover) and moves it along its path
+            Eject, // the ammo part (a cell, a canister) leaves the gun; plays by itself
+            Insert, // the hand brings the ammo part from the pouch and pushes it in along the path's end
+        };
+
+        struct Sound
+        {
+            float at = 0.0f; // where in the step, 0 to 1
+            std::string editorId;
+        };
+
+        struct Step
+        {
+            Kind kind = Kind::Move;
+            std::string driver; // the part it moves
+            float t0 = 0.0f; // its span in the animation, seconds
+            float t1 = 0.0f;
+            ReloadPath path{ {} }; // the driver's grab point through the step, in the weapon's space
+            std::vector<Sound> sounds;
+            bool closes = false; // brings its part back to rest: a flick of the gun does it too
+        };
+
+        struct Key
+        {
+            float t = 0.0f;
+            RE::NiTransform pose; // in the weapon's space
+            bool hidden = false;
+        };
+
+        struct Part
+        {
+            RE::NiPoint3 point; // the point it's grabbed by, in its own space
+            std::vector<Key> keys;
+
+            // the part at a time of the animation: the key before it, moved toward the one after
+            [[nodiscard]] Key at(float t) const;
+        };
+
+        std::string gun;
+        std::uint32_t formId = 0;
+        std::string magazine; // the magazine VReload knows on this gun, empty for none
+        float start = 0.0f; // the reload's span in the animation
+        float stop = 0.0f;
+        std::vector<Step> steps;
+        std::map<std::string, Part> parts;
+    };
+
+    /**
+     * The reload scripts by the gun's form ID. load() on the game thread at game load; find() after.
+     */
+    class ReloadScripts
+    {
+    public:
+        static void load();
+
+        [[nodiscard]] static const ReloadScript* find(std::uint32_t formId);
+
+        [[nodiscard]] static std::size_t count()
+        {
+            return _scripts.size();
+        }
+
+    private:
+        inline static std::map<std::uint32_t, ReloadScript> _scripts;
+    };
+}

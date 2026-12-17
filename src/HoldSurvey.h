@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AmmoProbe.h"
+#include "ReloadRecorder.h"
 
 namespace vreload
 {
@@ -49,6 +50,8 @@ namespace vreload
 
         Step _step = Step::Idle;
         std::chrono::steady_clock::time_point _stepStart;
+        // the blocking menu asked to close (HoldSurvey.cpp's BLOCKING_MENUS)
+        std::string_view _closingMenu;
         std::vector<RE::TESObjectWEAP*> _guns;
         std::size_t _index = 0;
         std::uint32_t _ownWeapon = 0;
@@ -57,6 +60,9 @@ namespace vreload
         bool _refilled = false;
         std::chrono::steady_clock::time_point _refilledAt;
         std::string _key;
+        bool _needHold = false;
+        bool _needAnimation = false;
+        ReloadRecorder _recorder;
         int _recorded = 0;
         int _known = 0;
         int _failed = 0;

@@ -46,6 +46,19 @@ namespace vreload
         // the magazine in hand falls out of it
         void dropFromHand();
 
+        // a copy of the object, shown, with no parent; null if it can't be copied (a skinned mesh). showAll shows
+        // everything under it too (a full magazine's rounds); else what was hidden stays hidden
+        static RE::NiPointer<RE::NiAVObject> copy(RE::NiAVObject* object, bool showAll);
+
+        // the node the copies hang from: the player's first-person 3D, the lit scene the gun itself is drawn in (a lit
+        // mesh hung outside it, under the wands or the world's root, isn't drawn); placed in world space each frame
+        static RE::NiNode* copiesParent();
+
+        // places a copy under copiesParent() at a world transform
+        static void place(RE::NiAVObject* object, RE::NiNode* parent, const RE::NiTransform& world);
+
+        static void detach(RE::NiAVObject* object);
+
         // whether the object is the one hidden this frame
         [[nodiscard]] bool isHidden(const RE::NiAVObject* object) const
         {
@@ -73,14 +86,6 @@ namespace vreload
         void drop(RE::NiAVObject* source, const RE::NiTransform& world);
         void updateDropped(float dt);
 
-        // a copy of the object, shown, with no parent; null if it can't be copied (a skinned mesh). showAll shows
-        // everything under it too (a full magazine's rounds); else what was hidden stays hidden
-        static RE::NiPointer<RE::NiAVObject> copy(RE::NiAVObject* object, bool showAll);
-
-        // the node the copies hang from: the player's first-person 3D, the lit scene the gun itself is drawn in (a lit
-        // mesh hung outside it, under the wands or the world's root, isn't drawn); placed in world space each frame
-        static RE::NiNode* copiesParent();
-
         // where the magazine in hand is: as the game's reload holds it (its recorded hold) in the hand FRIK draws; else
         // turned with the offhand wand (inWand, in its space), its middle in the palm
         static RE::NiTransform inHandWorld(const std::string& key, const RE::NiTransform& offhandWand, const RE::NiTransform& inWand);
@@ -102,11 +107,6 @@ namespace vreload
         };
 
         void finishHoldRun();
-
-        // places a copy under copiesParent() at a world transform
-        static void place(RE::NiAVObject* object, RE::NiNode* parent, const RE::NiTransform& world);
-
-        static void detach(RE::NiAVObject* object);
 
         RE::NiPointer<RE::NiAVObject> _hidden;
         RE::NiPointer<RE::NiAVObject> _inHand;

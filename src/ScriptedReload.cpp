@@ -1,0 +1,500 @@
+#include "ScriptedReload.h"
+
+#include "Config.h"
+#include "ReloadSpike.h"
+#include "core/common/MatrixUtils.h"
+#include "core/game/PlayerNodes.h"
+#include "vr/game/Skelly.h"
+#include "vr/game/VRPlayerNodes.h"
+#include "vr/input/VRControllersHaptic.h"
+#include "vr/input/VRControllersSuppressor.h"
+
+namespace
+{
+    // how near the part's grab point the palm squeezes grip to take it, and how far from its path it lets go
+    constexpr float GRAB_RADIUS = 9.0f;
+    constexpr float LOSE_DISTANCE = 30.0f;
+    // a step is done this near its path's end
+    constexpr float DONE = 0.95f;
+    // an insert: the last stretch of its path the ammo slides along, and how near its start the ammo is taken onto it
+    constexpr float ENTRY_LENGTH = 10.0f;
+    constexpr float ENTRY_RADIUS = 9.0f;
+    // the shortest an eject or a short move plays, seconds
+    constexpr float SHORTEST_PLAY = 0.25f;
+    // how far an ejected part slides out before it falls (the rest of its path is the animation's hand carrying it away)
+    constexpr float EJECT_LENGTH = 8.0f;
+    // a move shorter than this (a latch, a lever's click) plays by itself once the hand takes the part
+    constexpr float SHORT_MOVE = 4.0f;
+    // a load step (loose rounds, no part) takes them at the chamber from this near
+    constexpr float LOAD_RADIUS = 12.0f;
+    // a closing step (the barrels up, the cylinder in) plays by itself in this long once the gun is flicked
+    constexpr float FLICK_PLAY = 0.15f;
+
+    using Kind = vreload::ReloadScript::Kind;
+
+    // the offhand's grip, hidden from the game and other mods while a reload runs: it works the gun's parts, and FRIK
+    // would take it for holding the gun with both hands (the gun would turn to the hand, and the part with it)
+    constexpr auto SUPPRESS_KEY = "VReload_ScriptedReload";
+
+    void suppressOffhandGrip(const bool suppress)
+    {
+        if (suppress) {
+            f4cf::input::suppressor().suppress(SUPPRESS_KEY, f4cf::input::Hand::Offhand, vr::k_EButton_Grip);
+        } else {
+            f4cf::input::suppressor().release(SUPPRESS_KEY);
+        }
+    }
+
+    const char* kindName(const Kind kind)
+    {
+        switch (kind) {
+        case Kind::Move:
+            return "move";
+        case Kind::Eject:
+            return "eject";
+        case Kind::Insert:
+            return "insert";
+        }
+        return "?";
+    }
+
+    RE::NiPoint3 toPoint(const vreload::ReloadPath::Point& p)
+    {
+        return RE::NiPoint3(p[0], p[1], p[2]);
+    }
+
+    vreload::ReloadPath::Point fromPoint(const RE::NiPoint3& p)
+    {
+        return { p.x, p.y, p.z };
+    }
+
+    float distanceBetween(const RE::NiPoint3& a, const RE::NiPoint3& b)
+    {
+        const auto d = a - b;
+        return std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+    }
+
+    // the part's node on the gun: a recorded name "Name#2" is the second of that name, which isn't looked for
+    RE::NiAVObject* findPart(RE::NiNode* weapon, const std::string& name)
+    {
+        if (name.find('#') != std::string::npos) {
+            return nullptr;
+        }
+        return RE::NiNodeUtils::FindNode(weapon, name);
+    }
+
+    bool gripDown()
+    {
+        return input::controllers().isPressHeldDown(input::Hand::Offhand, vr::k_EButton_Grip);
+    }
+}
+
+namespace vreload
+{
+    bool ScriptedReload::start(const AmmoSnapshot& snap, const ReloadScript& script)
+    {
+        if (_running) {
+            return false;
+        }
+        clear();
+        _running = true;
+        _formId = snap.weaponFormId;
+        _step = 0;
+        _progress = 0.0f;
+        _grabbed = false;
+        _ammoInHand = false;
+        _ammoEngaged = false;
+        _startedWithRounds = snap.ammoCount > 0;
+        _stepStart = std::chrono::steady_clock::now();
+        _inserted = false;
+        _ammoOut = false;
+        _waitingOnInsert = !script.steps.empty() && script.steps.front().kind == Kind::Insert;
+        ReloadSpike::setLoadedAmmo(snap, 0, "reload started");
+        suppressOffhandGrip(true);
+        input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
+
+        // the ammo part, for its copy in hand and the ones that fall: the driver of the eject or insert
+        _ammoPart = {};
+        for (const auto& step : script.steps) {
+            if (step.kind != Kind::Move && !step.driver.empty()) {
+                const auto part = script.parts.find(step.driver);
+                if (auto* weapon = game::getWeaponNode(); weapon && part != script.parts.end() && !part->second.keys.empty()) {
+                    _ammoPart.object = findPart(weapon, step.driver);
+                    _ammoPart.inWeapon = part->second.keys.front().pose;
+                    _ammoPart.centerInMagazine = part->second.point;
+                }
+                break;
+            }
+        }
+        logger::info("Scripted reload: '{}' started ({} steps, {} rounds left), {}", script.gun, script.steps.size(), snap.ammoCount, describe());
+        return true;
+    }
+
+    void ScriptedReload::onFrameUpdate(const AmmoSnapshot& snap, const ReloadScript& script)
+    {
+        const auto now = std::chrono::steady_clock::now();
+        _frameTime = _lastFrame.time_since_epoch().count() == 0 ? std::chrono::steady_clock::duration{}
+                                                                : (std::min)(now - _lastFrame, std::chrono::steady_clock::duration(std::chrono::milliseconds(100)));
+        _lastFrame = now;
+        if (_running && snap.weaponFormId != _formId) {
+            clear();
+        }
+        auto* weapon = game::getWeaponNode();
+        updateStatus(script, weapon);
+        if (!_running || !weapon || _step >= script.steps.size()) {
+            _ammoVisuals.onFrameUpdate(_ammoPart, true, false);
+            _gripWasDown = gripDown();
+            return;
+        }
+
+        const auto& step = script.steps[_step];
+        const float before = _progress;
+        const float turnSpeed = gunTurnSpeed(weapon);
+        if (step.closes && step.kind == Kind::Move && !_flicked && !_grabbed && turnSpeed >= g_config.flickSpeed) {
+            _flicked = true;
+            logger::info("Scripted reload: the {} closed with a flick ({:.0f} degrees a second)", step.driver, turnSpeed);
+        }
+        switch (step.kind) {
+        case Kind::Eject: {
+            // slides out as the animation has it, then falls (finishStep)
+            const float out = step.path.progressWithLengthTravelled(EJECT_LENGTH);
+            const float span = (std::max)(SHORTEST_PLAY, (step.t1 - step.t0) * step.path.timeAt(out));
+            _progress = (std::min)(out, out * std::chrono::duration<float>(now - _stepStart).count() / span);
+            break;
+        }
+        case Kind::Move:
+            if (_flicked) {
+                _progress = (std::min)(1.0f, _progress + std::chrono::duration<float>(_frameTime).count() / FLICK_PLAY);
+            } else {
+                updateMove(step, weapon);
+            }
+            break;
+        case Kind::Insert:
+            updateInsert(step, weapon, script);
+            break;
+        }
+        playSounds(step, before, _progress);
+
+        poseParts(script, animationTime(script));
+        _ammoVisuals.onFrameUpdate(_ammoPart, true, _ammoInHand && !_ammoEngaged);
+
+        const float done = step.kind == Kind::Eject ? step.path.progressWithLengthTravelled(EJECT_LENGTH) : DONE;
+        if (_progress >= done - 1e-4f) {
+            finishStep(snap, script);
+        }
+        _gripWasDown = gripDown();
+    }
+
+    void ScriptedReload::updateMove(const ReloadScript::Step& step, const RE::NiNode* weapon)
+    {
+        const auto palm = offhandInWeapon(weapon);
+        if (!palm) {
+            return;
+        }
+        const bool down = gripDown();
+        if (!_grabbed) {
+            if (down && !_gripWasDown && distanceBetween(*palm, toPoint(step.path.at(_progress))) < GRAB_RADIUS) {
+                _grabbed = true;
+                input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Tick);
+                logger::info("Scripted reload: took the {}", step.driver);
+            }
+            return;
+        }
+        if (step.path.length() < SHORT_MOVE) {
+            // a latch or a click: plays by itself once taken
+            const float span = (std::max)(SHORTEST_PLAY, step.t1 - step.t0);
+            _progress = (std::min)(1.0f, _progress + std::chrono::duration<float>(_frameTime).count() / span);
+            return;
+        }
+        if (!down) {
+            _grabbed = false;
+            return;
+        }
+        const auto projection = step.path.project(fromPoint(*palm));
+        if (projection.distance > LOSE_DISTANCE) {
+            _grabbed = false;
+            input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Stop);
+            logger::info("Scripted reload: the hand left the {}'s path ({:.0f} units away)", step.driver, projection.distance);
+            return;
+        }
+        _progress = projection.progress;
+    }
+
+    void ScriptedReload::updateInsert(const ReloadScript::Step& step, const RE::NiNode* weapon, const ReloadScript& script)
+    {
+        if (!_ammoInHand) {
+            return; // the pouch gives it (takeAmmoFromPouch)
+        }
+        const auto palm = offhandInWeapon(weapon);
+        if (!palm) {
+            return;
+        }
+        const float entry = step.path.progressWithLengthLeft(ENTRY_LENGTH);
+        if (!_ammoEngaged) {
+            if (distanceBetween(*palm, toPoint(step.path.at(entry))) < (step.driver.empty() ? LOAD_RADIUS : ENTRY_RADIUS)) {
+                _ammoEngaged = true;
+                _progress = entry;
+                input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Tick);
+                logger::info("Scripted reload: {} at {}", step.driver.empty() ? "the rounds" : "the " + step.driver, step.driver.empty() ? "the chamber" : "its port, sliding in");
+            } else if (!gripDown()) {
+                logger::info("Scripted reload: the {} dropped (grip released away from its port)", step.driver);
+                input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Stop);
+                _ammoVisuals.dropFromHand();
+                _ammoInHand = false;
+            }
+            return;
+        }
+        // slides along the path's end as the hand pushes; never back out
+        const auto projection = step.path.project(fromPoint(*palm), entry);
+        if (projection.distance < LOSE_DISTANCE) {
+            _progress = (std::max)(_progress, projection.progress);
+        }
+        (void)script;
+    }
+
+    bool ScriptedReload::wantsAmmoFromPouch() const
+    {
+        return _running && !_ammoInHand && _waitingOnInsert;
+    }
+
+    bool ScriptedReload::takeAmmoFromPouch(const AmmoSnapshot& snap)
+    {
+        if (!wantsAmmoFromPouch()) {
+            return false;
+        }
+        const auto carried = ReloadSpike::carriedAmmo();
+        if (carried == 0) {
+            logger::info("Scripted reload: pouch empty");
+            input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Error);
+            return false;
+        }
+        (void)snap;
+        _ammoInHand = true;
+        _ammoEngaged = false;
+        logger::info("Scripted reload: ammo taken from the pouch ({} carried)", carried);
+        return true;
+    }
+
+    void ScriptedReload::finishStep(const AmmoSnapshot& snap, const ReloadScript& script)
+    {
+        const auto& step = script.steps[_step];
+        if (step.kind == Kind::Eject) {
+            // the ammo part falls from where it slid out to: a copy of it as it is shown now; hidden until one goes in
+            if (const auto shown = _shown.find(step.driver); shown != _shown.end() && shown->second.copy) {
+                MagazineVisuals::GunMagazine falling{ .object = shown->second.copy.get() };
+                _ammoVisuals.dropFromGun(falling);
+            }
+            _ammoOut = true;
+        }
+        _progress = 1.0f;
+        poseParts(script, animationTime(script));
+        logger::info("Scripted reload: step {} of {} done ({} {})", _step + 1, script.steps.size(), kindName(step.kind), step.driver);
+        input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Click);
+
+        if (step.kind == Kind::Insert) {
+            _ammoInHand = false;
+            _ammoEngaged = false;
+            _inserted = true;
+            _ammoOut = false;
+        }
+
+        const bool keepHold = _grabbed && _step + 1 < script.steps.size() && script.steps[_step + 1].kind == Kind::Move && script.steps[_step + 1].driver == step.driver;
+        ++_step;
+        _progress = 0.0f;
+        _flicked = false;
+        _grabbed = keepHold;
+        _stepStart = std::chrono::steady_clock::now();
+        _waitingOnInsert = _step < script.steps.size() && script.steps[_step].kind == Kind::Insert;
+
+        // a round was left in the chamber: the charging handle racked after the insert isn't needed (a bolt this reload
+        // opened, a cover, a lever, a breech still has to close)
+        const bool restOptional = _inserted && _startedWithRounds && std::all_of(script.steps.begin() + static_cast<std::ptrdiff_t>(_step), script.steps.end(), [](const auto& s) {
+            return s.kind == Kind::Move && s.driver == "WeaponBolt";
+        }) && std::none_of(script.steps.begin(), script.steps.begin() + static_cast<std::ptrdiff_t>(_step), [](const auto& s) {
+            return s.driver == "WeaponBolt";
+        });
+        if (_step >= script.steps.size() || restOptional) {
+            finish(snap, script, restOptional && _step < script.steps.size() ? "a round was left in the chamber" : "every step done");
+        }
+    }
+
+    void ScriptedReload::finish(const AmmoSnapshot& snap, const ReloadScript& script, const std::string_view why)
+    {
+        const auto fill = (std::min)(snap.ammoCapacity, ReloadSpike::carriedAmmo());
+        ReloadSpike::setLoadedAmmo(snap, fill, "scripted reload done");
+        input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Success);
+        input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
+        logger::info("Scripted reload: '{}' done ({}), {} rounds loaded", script.gun, why, fill);
+        // the gun as the engine shows it; the dropped copies keep falling
+        for (auto& [name, shown] : _shown) {
+            if (shown.original) {
+                RE::NiNodeUtils::SetVisible(shown.original.get(), true);
+            }
+            MagazineVisuals::detach(shown.copy.get());
+        }
+        _shown.clear();
+        _running = false;
+        _ammoInHand = false;
+        _ammoEngaged = false;
+        _inserted = false;
+        _ammoOut = false;
+        _waitingOnInsert = false;
+        suppressOffhandGrip(false);
+    }
+
+    void ScriptedReload::clear()
+    {
+        for (auto& [name, shown] : _shown) {
+            if (shown.original) {
+                RE::NiNodeUtils::SetVisible(shown.original.get(), true);
+            }
+            MagazineVisuals::detach(shown.copy.get());
+        }
+        _shown.clear();
+        _ammoVisuals.clear();
+        if (_running) {
+            logger::info("Scripted reload: stopped ({})", describe());
+            suppressOffhandGrip(false);
+        }
+        _running = false;
+        _grabbed = false;
+        _ammoInHand = false;
+        _ammoEngaged = false;
+        _inserted = false;
+        _ammoOut = false;
+        _waitingOnInsert = false;
+    }
+
+    void ScriptedReload::poseParts(const ReloadScript& script, const float t)
+    {
+        auto* weapon = game::getWeaponNode();
+        auto* parent = MagazineVisuals::copiesParent();
+        if (!weapon || !parent) {
+            return;
+        }
+        // the ammo part is gone from the gun after its eject until one is at the port
+        const bool ammoOut = _ammoOut && !_ammoEngaged;
+
+        for (const auto& [name, part] : script.parts) {
+            auto& shown = _shown[name];
+            if (!shown.original) {
+                auto* original = findPart(weapon, name);
+                if (!original) {
+                    continue;
+                }
+                shown.original.reset(original);
+                shown.copy = MagazineVisuals::copy(original, false);
+            }
+            RE::NiNodeUtils::SetVisible(shown.original.get(), false);
+            if (!shown.copy) {
+                continue;
+            }
+            const auto key = part.at(t);
+            const bool hidden = key.hidden || (ammoOut && _ammoPart.object && shown.original.get() == _ammoPart.object);
+            RE::NiNodeUtils::SetVisible(shown.copy.get(), !hidden);
+            MagazineVisuals::place(shown.copy.get(), parent, common::MatrixUtils::localToWorldTransform(weapon->world, key.pose));
+        }
+    }
+
+    float ScriptedReload::animationTime(const ReloadScript& script) const
+    {
+        if (_step >= script.steps.size()) {
+            return script.steps.empty() ? script.stop : script.steps.back().t1;
+        }
+        const auto& step = script.steps[_step];
+        return step.t0 + step.path.timeAt(_progress) * (step.t1 - step.t0);
+    }
+
+    void ScriptedReload::playSounds(const ReloadScript::Step& step, const float from, const float to)
+    {
+        // the game's sounds of the step aren't played yet (no checked FO4VR address to play one by name): logged
+        for (const auto& sound : step.sounds) {
+            if (from < sound.at && sound.at <= to) {
+                logger::debug("Scripted reload: sound '{}' at {:.2f} of the step", sound.editorId, sound.at);
+            }
+        }
+    }
+
+    std::optional<RE::NiPoint3> ScriptedReload::offhandInWeapon(const RE::NiNode* weapon)
+    {
+        // the palm of the hand FRIK draws, between its hand bone and its middle finger's base; else the wand
+        const bool leftHanded = RE::VRSettings::IsLeftHandedMode();
+        RE::NiPoint3 world;
+        const auto hand = game::Skelly::findBoneWorldTransform(leftHanded ? "RArm_Hand" : "LArm_Hand");
+        const auto finger = game::Skelly::findBoneWorldTransform(leftHanded ? "RArm_Finger31" : "LArm_Finger31");
+        if (hand && finger) {
+            world = (hand->translate + finger->translate) * 0.5f;
+        } else if (const auto* offhand = game::getOffhandWandNode()) {
+            world = offhand->world.translate;
+        } else {
+            return std::nullopt;
+        }
+        return common::MatrixUtils::worldToLocalPoint(weapon->world, world);
+    }
+
+    float ScriptedReload::gunTurnSpeed(const RE::NiNode* weapon)
+    {
+        // how fast the gun turns, degrees a second, from its rotation last frame
+        const auto rotation = weapon->world.rotate;
+        const float seconds = std::chrono::duration<float>(_frameTime).count();
+        float speed = 0.0f;
+        if (_hasLastRotation && seconds > 0.0f) {
+            // the angle of last^T * now: acos((trace - 1) / 2)
+            float trace = 0.0f;
+            for (int i = 0; i < 3; ++i) {
+                for (int k = 0; k < 3; ++k) {
+                    trace += _lastRotation.entry[k][i] * rotation.entry[k][i];
+                }
+            }
+            const float angle = std::acos(std::clamp((trace - 1.0f) * 0.5f, -1.0f, 1.0f));
+            speed = angle * 57.29578f / seconds;
+        }
+        _lastRotation = rotation;
+        _hasLastRotation = true;
+        return speed;
+    }
+
+    void ScriptedReload::updateStatus(const ReloadScript& script, const RE::NiNode* weapon)
+    {
+        _status = {};
+        _status.running = _running;
+        _status.steps = script.steps.size();
+        if (!_running || !weapon || _step >= script.steps.size()) {
+            return;
+        }
+        const auto& step = script.steps[_step];
+        _status.step = _step + 1;
+        _status.kind = kindName(step.kind);
+        _status.driver = step.driver;
+        _status.progress = _progress;
+        _status.grabbed = _grabbed;
+        _status.ammoInHand = _ammoInHand;
+        _status.wantsPouch = wantsAmmoFromPouch();
+        _status.closes = step.closes;
+        float at = _progress;
+        if (step.kind == Kind::Insert) {
+            at = _ammoEngaged ? 1.0f : step.path.progressWithLengthLeft(ENTRY_LENGTH);
+        } else if (_grabbed) {
+            at = 1.0f;
+        }
+        const auto target = common::MatrixUtils::localToWorldPoint(weapon->world, toPoint(step.path.at(at)));
+        _status.targetWorld = { target.x, target.y, target.z };
+        if (const auto palm = offhandInWeapon(weapon)) {
+            const auto world = common::MatrixUtils::localToWorldPoint(weapon->world, *palm);
+            _status.palmWorld = { world.x, world.y, world.z };
+        }
+    }
+
+    std::string ScriptedReload::describe() const
+    {
+        if (!_running) {
+            return "idle";
+        }
+        return std::format("step {} at {:.0f}%{}{}{}",
+            _step + 1,
+            _progress * 100.0f,
+            _grabbed ? ", held" : "",
+            _ammoInHand ? ", ammo in hand" : "",
+            _ammoEngaged ? ", at the port" : "");
+    }
+}

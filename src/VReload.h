@@ -26,6 +26,10 @@ namespace vreload
         virtual void onFrameUpdate() override;
 
     private:
+        void autoLoadLastSave();
+        bool _autoLoadDone = false;
+        std::chrono::steady_clock::time_point _mainMenuSince;
+
         // true from a session's load finishing (F4SE PostLoadGame / NewGame) until the next load starts: the player's
         // process data is rebuilt on a loader thread in between, so it is never read then
         bool _sessionReady = false;

@@ -62,6 +62,10 @@ namespace vreload
 
         manualReload = config[DEFAULT_SECTION]["bManualReload"].value_or(true);
         recordHoldsForAllGuns = config[DEFAULT_SECTION]["bRecordHoldsForAllGuns"].value_or(false);
+        autoLoadLastSave = config[DEFAULT_SECTION]["bAutoLoadLastSave"].value_or(false);
+        scriptedReloads = config[DEFAULT_SECTION]["bScriptedReloads"].value_or(true);
+        scriptedReloadsForMagazines = config[DEFAULT_SECTION]["bScriptedReloadsForMagazines"].value_or(false);
+        flickSpeed = config[DEFAULT_SECTION]["fFlickSpeed"].value_or(400.0f);
         magReleaseBinding = getInputBindingValue(config, DEFAULT_SECTION, "kMagReleaseBinding", DEFAULT_MAG_RELEASE_BINDING);
         pouch = loadWandActivationConfig(config, POUCH_SECTION, pouchDefaults());
         pouchHipOutward = config[POUCH_SECTION]["fHipOutward"].value_or(9.0f);

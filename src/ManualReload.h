@@ -2,6 +2,7 @@
 
 #include "AmmoProbe.h"
 #include "MagazineVisuals.h"
+#include "ScriptedReload.h"
 #include "vr/game/WandActivationSphere.h"
 
 namespace vreload
@@ -60,6 +61,15 @@ namespace vreload
         // takes the reload button (the magazine release) and, on an empty gun, the trigger from the game, or gives them back
         void updateSuppression(bool reloadButton, bool trigger);
 
+        // the drawn gun's reload script, when it's reloaded step by step (bScriptedReloads); null for the magazine reload
+        [[nodiscard]] const ReloadScript* scriptFor(const AmmoSnapshot& snap) const;
+
+        // a frame of the step-by-step reload: the release starts it, the pouch gives its ammo
+        void updateScripted(const AmmoSnapshot& snap, const ReloadScript& script);
+
+        // the pouch zone this frame, live when canGrab, grab() on a take; the anchor it's measured from
+        RE::NiNode* updatePouchSphere(bool canGrab, const std::function<bool()>& grab);
+
         // whether a game menu (the Pip-Boy too) has the buttons
         [[nodiscard]] static bool isMenuOpen();
 
@@ -95,6 +105,22 @@ namespace vreload
         // the gun's magazine as it was last shown (hidden, the engine may not move it with the gun): where it sits in
         // the weapon and where its open end is, for the weapon it was measured on
         MagazineVisuals _visuals;
+        ScriptedReload _scripted;
+        std::optional<RE::NiPoint3> _pouchWorld;
+
+    public:
+        // the pouch zone's middle in world space this frame, while the manual reload runs a gun
+        [[nodiscard]] std::optional<RE::NiPoint3> pouchWorld() const
+        {
+            return _pouchWorld;
+        }
+
+        [[nodiscard]] const ScriptedReload::Status& scriptedStatus() const
+        {
+            return _scripted.status();
+        }
+
+    private:
         MagazineVisuals::GunMagazine _gunMagazine;
         RE::NiPointer<RE::NiAVObject> _measuredMagazine;
         MagazineVisuals::GunMagazine _measured;

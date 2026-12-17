@@ -138,6 +138,9 @@ A skinned magazine mesh (one bound to bones) isn't copied, and the log says so; 
 
 ### How the magazine is held
 
+Note: FO4VR doesn't animate the hands in its reload (the hand bones stay still while the gun's parts move), so a hold
+recorded this way is only where the hand happens to be; it is kept for guns whose animation does move the hand.
+
 The copy in the offhand is held as the gun's own reload animation holds it: VReload records it from the game. Turn
 `bManualReload` off, draw the gun, and reload it once the game's way. While the animation moves the magazine with the
 first-person skeleton's offhand bone (`LArm_Hand`), VReload takes the magazine in that bone's space, and when the gun
@@ -154,16 +157,69 @@ only a mod of the gun fits (a large magazine) isn't recorded that way: equip it 
 the add-on's notes, or ship it for players to paste. A magazine with no hold is held in the palm, turned with the
 controller.
 
-## Guns without magazines
+## Step-by-step reloads: reload scripts
 
-Guns that load single rounds (double-barrel shotgun, bolt-action pipe rifle, revolvers) and guns with drums or tubes
-are not handled specially yet: they reload with the same magazine steps, with the well wherever the table or the guess
-puts it. Their add-on format is to come; this section will say how when VReload supports them.
+A gun with a **reload script** reloads step by step, as the game's own reload animation does it (`bScriptedReloads`,
+on by default): the magazine release starts it, and the offhand does each step. VReload ships scripts for the
+vanilla and DLC guns, built from recordings of their animations, in `Data\F4SE\Plugins\VReload\Reloads\`, one file a
+gun, `<form ID>_<name>.json`, keyed by the form ID inside. A gun whose magazine VReload knows keeps the magazine
+reload unless `bScriptedReloadsForMagazines` is on.
 
+Each step moves one part of the gun (its `driver`, a node of the weapon's mesh) along the path the animation moves
+it along:
+
+- `move`: the offhand squeezes grip at the part (a lever, a cover, a bolt, the barrels, a cylinder) and moves it along
+  its path; the step is done at the path's end. A move shorter than 4 units (a latch) plays by itself once taken.
+- `eject`: the ammo part (a cell, a canister) slides out and falls, by itself.
+- `insert`: the offhand takes ammo from the pouch, brings it to the start of the path's last 10 units (the port), and
+  pushes it in along them. A step with no `driver` and a one-point path is a **load**: loose rounds (shells, a
+  revolver's rounds) put in at that point, the chamber.
+
+While a reload runs, every moving part of the gun is shown as the animation has it at the moment the steps have
+reached, so a part that moves with another one (a cover opening as the cell comes out) moves too. The gun fills when
+the last step is done; with a round left in the chamber, a bolt or charging handle step after the insert is skipped.
+
+### The format
+
+```json
+{
+  "gun": "Laser", "formId": "0009983B", "ammo": "Fusion Cell", "capacity": 30, "magazine": "",
+  "start": 0.41, "stop": 3.47,
+  "steps": [
+    { "kind": "move", "driver": "WeaponOptics2", "t0": 0.98, "t1": 1.11, "path": [[0, 17.7, 4.7], [0, 14.5, 4.7]],
+      "sounds": [{ "at": 0.0, "sound": "WPNRifleLaserReloadBoltOpen" }] }
+  ],
+  "parts": { "WeaponOptics2": { "point": [0, 0, 0], "keys": [[0.98, 0, 17.7, 4.7, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0]] } }
+}
+```
+
+- A step's `t0`/`t1` are its span in the animation, in seconds, and its `path` the points the driver's grab point
+  passes through, one a frame, in the weapon's space (the `Weapon` node's: x right, y forward, z up, game units).
+- `parts` hold each moving part's pose through the animation: `point` is where it's grabbed, in its own space, and
+  each key is `[time, x, y, z, the rotation's 9 numbers row by row, hidden (0/1)]`, in the weapon's space.
+- `sounds` are the game's sound events in the step, by editor ID, at their place in it (0 to 1); not played yet.
+
+### Making one for a modded gun
+
+Scripts are generated, not written by hand. With the gun in the game (any load order):
+
+1. Set `bRecordHoldsForAllGuns = true`: the survey gives the player each gun, plays its reload, and records the
+   animation to `Documents\My Games\Fallout4VR\F4SE\VReload\ReloadAnims\<form ID>_<name>.ndjson` (a gun that already
+   has a recording is skipped). Or turn `bManualReload` off and reload the gun once.
+2. `python tools/reload-anims/build_reloads.py <part of the file name>` cuts the recording into steps and writes the
+   script; `--print` only shows them, `--out <folder>` writes elsewhere.
+3. Ship the `.json` in the add-on's `Data\F4SE\Plugins\VReload\Reloads\`. The form ID in it is the gun's in the plugin
+   it was recorded with, so the add-on works with that plugin's load order position only if it is the same: name the
+   plugin and record it in a load order the players will have, or regenerate per load order.
+
+`tools/reload-anims/analyze.py` summarizes a recording (its events, the parts that move, how far and when) for
+checking a script's steps. `tools/headless/Test-ScriptedReload.ps1` drives a reload in the game with devbench.
 ## Features still to come
 
 Each adds its per-gun data, and its section, here when it lands:
 
 - Sliding the magazine into the well, and out of it, along the gun's magazine axis.
-- Chambering: racking the slide or the charging handle.
-- Per-round loading for shotguns, revolvers and bolt actions.
+- Chambering on magazine guns: racking the slide or the charging handle (their scripts have it; on with
+  `bScriptedReloadsForMagazines`).
+- Per-round loading for shotguns, revolvers and bolt actions (a load step puts all the rounds in at once).
+- Playing each step's sounds.

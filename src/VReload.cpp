@@ -2,8 +2,12 @@
 
 #include "MagazineAddons.h"
 #include "ReloadAnimBlock.h"
+#include "ReloadRecorder.h"
+#include "ReloadScripts.h"
 
+#include "core/config/ConfigBase.h"
 #include "core/devbench/DevBench.h"
+#include "core/game/Console.h"
 #include "core/game/PlayerNodes.h"
 
 // F4SE's entry points, which hand its calls to the mod: the framework sets up logging and the config, then calls onModLoaded
@@ -26,6 +30,9 @@ namespace
         bool reloading = false;
         std::uint32_t vetoes = 0;
         std::string manualState;
+        vreload::ScriptedReload::Status scripted;
+        bool hasPouch = false;
+        std::array<float, 3> pouchWorld{};
     };
 }
 
@@ -41,7 +48,8 @@ namespace vreload
         devbench::setToolDescription("VReload: manual (physical) reloading for Fallout 4 VR - equipped weapon, loaded ammo, magazine capacity");
 
         devbench::setStateProvider<VReloadState>(
-            "weapon: the equipped weapon's name, its ammo type, and the rounds loaded out of the magazine capacity",
+            "weapon: the equipped weapon's name, its ammo type, and the rounds loaded out of the magazine capacity; scriptedReload: the step-by-step reload's step, its progress, "
+            "and in world space where the offhand should go (targetWorld) and where its palm is (palmWorld)",
             [this](VReloadState& state) {
                 const auto& snap = _ammoProbe.last();
                 state.hasWeapon = snap.hasWeapon;
@@ -53,13 +61,33 @@ namespace vreload
                 state.reloading = _reloadSpike.isReloading();
                 state.vetoes = _reloadSpike.vetoCount();
                 state.manualState = ManualReload::stateName(_manualReload.state());
+                state.scripted = _manualReload.scriptedStatus();
+                if (const auto pouch = _manualReload.pouchWorld()) {
+                    state.hasPouch = true;
+                    state.pouchWorld = { pouch->x, pouch->y, pouch->z };
+                }
             },
             [](const VReloadState& state) -> nlohmann::json {
-                return {
+                return { { "pouchWorld", state.hasPouch ? nlohmann::json(state.pouchWorld) : nlohmann::json() },
                     { "weapon", { { "equipped", state.hasWeapon }, { "name", state.weapon }, { "ammo", state.ammo }, { "loaded", state.loaded }, { "capacity", state.capacity } } },
                     { "reload",
-                        { { "gunState", state.gunState }, { "reloading", state.reloading }, { "vanillaRefillsVetoed", state.vetoes }, { "manualReloadState", state.manualState } } }
-                };
+                        { { "gunState", state.gunState },
+                            { "reloading", state.reloading },
+                            { "vanillaRefillsVetoed", state.vetoes },
+                            { "manualReloadState", state.manualState } } },
+                    { "scriptedReload",
+                        { { "running", state.scripted.running },
+                            { "step", state.scripted.step },
+                            { "steps", state.scripted.steps },
+                            { "kind", state.scripted.kind },
+                            { "driver", state.scripted.driver },
+                            { "progress", state.scripted.progress },
+                            { "grabbed", state.scripted.grabbed },
+                            { "ammoInHand", state.scripted.ammoInHand },
+                            { "wantsPouch", state.scripted.wantsPouch },
+                            { "closes", state.scripted.closes },
+                            { "targetWorld", state.scripted.targetWorld },
+                            { "palmWorld", state.scripted.palmWorld } } } };
             });
     }
 
@@ -70,6 +98,7 @@ namespace vreload
     {
         _menus.init();
         MagazineAddons::load();
+        ReloadScripts::load();
         logger::info("VReload loaded - logging the equipped weapon's loaded ammo");
     }
 
@@ -99,10 +128,56 @@ namespace vreload
     }
 
     /**
+     * bAutoLoadLastSave: once a run of the game, a while after the main menu opens, loads the newest save in the saves
+     * folder through the console's load, so a test runs with no one at the game (devbench drives it from there).
+     */
+    void VReload::autoLoadLastSave()
+    {
+        if (!g_config.autoLoadLastSave || _autoLoadDone) {
+            return;
+        }
+        const auto* ui = RE::UI::GetSingleton();
+        if (!ui || !ui->GetMenuOpen("MainMenu") || ui->GetMenuOpen("LoadingMenu")) {
+            _mainMenuSince = {};
+            return;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (_mainMenuSince == std::chrono::steady_clock::time_point{}) {
+            _mainMenuSince = now;
+            return;
+        }
+        // the main menu settles (its save list built) before a load
+        if (now - _mainMenuSince < std::chrono::seconds(2)) {
+            return;
+        }
+        _autoLoadDone = true;
+
+        const auto saves = std::filesystem::path(config::myGamesPath()) / "Saves";
+        std::filesystem::path newest;
+        std::filesystem::file_time_type newestTime{};
+        std::error_code error;
+        for (const auto& entry : std::filesystem::directory_iterator(saves, error)) {
+            if (entry.is_regular_file() && entry.path().extension() == ".fos" && (newest.empty() || entry.last_write_time() > newestTime)) {
+                newest = entry.path();
+                newestTime = entry.last_write_time();
+            }
+        }
+        if (newest.empty()) {
+            logger::warn("Auto load: no save in '{}'", saves.string());
+            return;
+        }
+        logger::info("Auto load: loading the newest save, '{}'", newest.stem().string());
+        game::console::executeCommand(std::format("load \"{}\"", newest.stem().string()));
+    }
+
+    /**
      * Every frame, from the game's main loop.
      */
     void VReload::onFrameUpdate()
     {
+        // a test run with no one at the game: the newest save loads from the main menu
+        autoLoadLastSave();
+
         // every frame, at the main menu and while a game loads too, where there is no player to read
         // and not while a save loads, when the player's process data is being rebuilt off the main thread
         if (!_sessionReady || !game::isPlayerLoaded()) {
@@ -122,6 +197,7 @@ namespace vreload
             _probeLoggedActive = true;
             logger::info("Loading screen closed - ammo probe active");
             ReloadAnimBlock::install();
+            ReloadRecorder::installEventHook();
         }
         // the hold survey steps aside the manual reload while it plays the game's reloads, one gun after another
         _holdSurvey.onFrameUpdate(AmmoProbe::read(), _manualReload.gunMagazineKey());

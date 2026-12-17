@@ -87,6 +87,39 @@
           "storage": { "path": ["VReload", "bRecordHoldsForAllGuns"] }
         },
         {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Step-by-step reloads",
+          "help": "Guns with a reload script are reloaded step by step as the game's own animation does it: the magazine release starts it, the offhand works each part (a lever, a cover, the breech) along its path and brings the ammo from the pouch to its port.",
+          "default": true,
+          "storage": { "path": ["VReload", "bScriptedReloads"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Step-by-step reloads on magazine guns",
+          "help": "The step-by-step reload on guns whose magazine VReload knows too, in place of the magazine reload, with the bolt or charging handle as its last step. Off while it is tested.",
+          "default": false,
+          "storage": { "path": ["VReload", "bScriptedReloadsForMagazines"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Flick speed to close the gun",
+          "help": "A step that closes the gun (a break action's barrels, a revolver's cylinder, a cover) is also done by flicking the gun: how fast it has to turn, in degrees a second. Higher needs a harder flick.",
+          "default": 400.0,
+          "valueOptions": { "min": 150.0, "max": 1200.0, "step": 25.0 },
+          "storage": { "path": ["VReload", "fFlickSpeed"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Load the newest save at the main menu",
+          "help": "For automated tests with no one at the game: once each time the game starts, the newest save loads from the main menu. Leave it off to play.",
+          "default": false,
+          "storage": { "path": ["VReload", "bAutoLoadLastSave"] }
+        },
+        {
           "type": "cf.inputBinding",
           "text": "Magazine release",
           "help": "The button the game reloads with. Keep it on that button, or the game's reload still runs.",

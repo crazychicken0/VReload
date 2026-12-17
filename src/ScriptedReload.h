@@ -1,0 +1,127 @@
+#pragma once
+
+#include "AmmoProbe.h"
+#include "MagazineVisuals.h"
+#include "ReloadScripts.h"
+
+namespace vreload
+{
+    /**
+     * A reload worked by hand step by step, as the game's own reload animation does it (ReloadScripts): the magazine
+     * release starts it, the hands do each step, and the gun fills when the last one is done.
+     *
+     * - A "move" step: the offhand squeezes grip at the step's part (a lever, a bolt, a cover, the breech) and moves it
+     *   along the path the animation moves it along; the step is done at the path's end.
+     * - An "eject" step plays by itself: the ammo part comes out and falls.
+     * - An "insert" step: the offhand takes the ammo from the pouch (ManualReload's pouch zone) and brings it to the
+     *   path's last stretch, where it slides in as the hand pushes.
+     * - A step that closes the gun (the barrels up, the cylinder in, a cover shut) is also done by flicking the gun
+     *   (fFlickSpeed), as with a real break action or revolver.
+     *
+     * While it runs, every moving part of the gun is shown as the animation has it at the moment the steps have reached:
+     * the part itself is hidden and a copy of it is posed against the weapon (the engine's own animation would move the
+     * part back each frame), so a part the step's driver moves with (a cover opening as the cell comes out) moves too.
+     *
+     * Steps after the insert are skipped when the gun had rounds left (a round is still in the chamber). Game thread
+     * only.
+     */
+    class ScriptedReload
+    {
+    public:
+        // the magazine release: starts the reload (true), or does nothing while one runs
+        bool start(const AmmoSnapshot& snap, const ReloadScript& script);
+
+        // every frame the gun is drawn and the manual reload runs it
+        void onFrameUpdate(const AmmoSnapshot& snap, const ReloadScript& script);
+
+        // whether the pouch gives ammo now: the reload waits on an insert and the hand is empty
+        [[nodiscard]] bool wantsAmmoFromPouch() const;
+
+        // the offhand took ammo from the pouch (ManualReload's pouch zone)
+        bool takeAmmoFromPouch(const AmmoSnapshot& snap);
+
+        [[nodiscard]] bool isRunning() const
+        {
+            return _running;
+        }
+
+        // what the reload is doing, copied each frame for devbench (a test steers the hand by it)
+        struct Status
+        {
+            bool running = false;
+            std::size_t step = 0;
+            std::size_t steps = 0;
+            std::string kind;
+            std::string driver;
+            float progress = 0.0f;
+            bool grabbed = false;
+            bool ammoInHand = false;
+            bool wantsPouch = false;
+            bool closes = false;
+            // in world space: where the hand should go now (the part to take, the path's end, the port), and the palm
+            std::array<float, 3> targetWorld{};
+            std::array<float, 3> palmWorld{};
+        };
+
+        [[nodiscard]] const Status& status() const
+        {
+            return _status;
+        }
+
+        // the step the reload is at, for the log and devbench
+        [[nodiscard]] std::string describe() const;
+
+        // the gun shown as it is and every copy taken away: a weapon put away, a load, a gun with no script
+        void clear();
+
+    private:
+        struct Shown
+        {
+            RE::NiPointer<RE::NiAVObject> original;
+            RE::NiPointer<RE::NiAVObject> copy;
+        };
+
+        void finishStep(const AmmoSnapshot& snap, const ReloadScript& script);
+        void finish(const AmmoSnapshot& snap, const ReloadScript& script, std::string_view why);
+        void poseParts(const ReloadScript& script, float t);
+        void updateMove(const ReloadScript::Step& step, const RE::NiNode* weapon);
+        void updateInsert(const ReloadScript::Step& step, const RE::NiNode* weapon, const ReloadScript& script);
+        void playSounds(const ReloadScript::Step& step, float from, float to);
+
+        // the step's progress as a time of the animation
+        [[nodiscard]] float animationTime(const ReloadScript& script) const;
+
+        // the offhand's palm, in the weapon's space
+        [[nodiscard]] static std::optional<RE::NiPoint3> offhandInWeapon(const RE::NiNode* weapon);
+
+        bool _running = false;
+        std::uint32_t _formId = 0;
+        std::size_t _step = 0;
+        float _progress = 0.0f;
+        bool _grabbed = false;
+        bool _gripWasDown = false;
+        bool _ammoInHand = false;
+        bool _ammoEngaged = false;
+        bool _startedWithRounds = false;
+        bool _inserted = false;
+        bool _ammoOut = false;
+        bool _waitingOnInsert = false;
+        std::chrono::steady_clock::time_point _stepStart;
+        std::chrono::steady_clock::time_point _lastFrame;
+        std::chrono::steady_clock::duration _frameTime{};
+        std::map<std::string, Shown> _shown;
+        bool _flicked = false;
+        RE::NiMatrix3 _lastRotation;
+        bool _hasLastRotation = false;
+
+        // how fast the gun turns this frame, degrees a second
+        float gunTurnSpeed(const RE::NiNode* weapon);
+        Status _status;
+
+        void updateStatus(const ReloadScript& script, const RE::NiNode* weapon);
+
+        // the ammo part: its copy in hand and the ones that fall
+        MagazineVisuals _ammoVisuals;
+        MagazineVisuals::GunMagazine _ammoPart;
+    };
+}

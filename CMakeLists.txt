@@ -121,6 +121,10 @@ target_link_libraries(${PROJECT_NAME}
 find_package(cpptrace CONFIG REQUIRED)
 target_link_libraries(${PROJECT_NAME} PRIVATE cpptrace::cpptrace)
 
+# the reload scripts (data/mod/F4SE/Plugins/VReload/Reloads/*.json)
+find_package(nlohmann_json CONFIG REQUIRED)
+target_link_libraries(${PROJECT_NAME} PRIVATE nlohmann_json::nlohmann_json)
+
 # >>> PCH
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
 

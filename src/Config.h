@@ -61,6 +61,16 @@ namespace vreload
         // record how the game's reload holds the magazine of every gun, unattended (HoldSurvey); turned off when done
         bool recordHoldsForAllGuns = false;
 
+        // the step-by-step reload of a gun with a reload script (Data\F4SE\Plugins\VReload\Reloads), as the game's own
+        // animation does it; and on guns whose magazine VReload knows too, in place of the magazine reload
+        bool scriptedReloads = true;
+        bool scriptedReloadsForMagazines = false;
+        // how fast the gun has to turn, degrees a second, for a flick to close it (a break action's barrels, a cylinder)
+        float flickSpeed = 400.0f;
+
+        // a test run with no one at the game: load the newest save from the main menu, once a run (VReload::autoLoadLastSave)
+        bool autoLoadLastSave = false;
+
         static constexpr auto MAG_HOLDS_SECTION = "VReload_MagHolds";
         // saves a magazine's hold, and keeps it at once
         void saveMagHold(const std::string& magazineKey, const RE::NiTransform& hold);
