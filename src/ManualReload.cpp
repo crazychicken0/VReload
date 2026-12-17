@@ -128,6 +128,7 @@ namespace vreload
         _triggerSuppressed = false;
         _visuals.clear();
         _scripted.clear();
+        _crank.clear();
         _gunMagazine = {};
         _measuredMagazine.reset();
         _measuredFormId = 0;
@@ -137,6 +138,7 @@ namespace vreload
     {
         _visuals.clear();
         _scripted.clear();
+        _crank.clear();
     }
 
     void ManualReload::setState(const State state)
@@ -164,6 +166,7 @@ namespace vreload
             // a gun put away ends a reload it was in (a menu only pauses it)
             if (!managed || !game::isWeaponDrawn()) {
                 _scripted.clear();
+                _crank.clear();
             }
             // the manual reload off: the game plays its own reload, whose animation shows how to hold the magazine
             if (!enabled && snap.hasWeapon && snap.ammoCapacity > 0 && game::isWeaponDrawn()) {
@@ -212,6 +215,7 @@ namespace vreload
                 return;
             }
             _scripted.clear();
+            _crank.clear();
         }
 
         // 1. eject: the magazine release, which is the game's reload button, read here before the game would see it
@@ -308,6 +312,23 @@ namespace vreload
 
     void ManualReload::updateScripted(const AmmoSnapshot& snap, const ReloadScript& script)
     {
+        // a gun charged by its hand crank has no reload to start: the crank is always live
+        if (script.crank) {
+            if (input::controllers().check(g_config.magReleaseBinding)) {
+                input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
+            }
+            updatePouchSphere(false, [] {
+                return false;
+            });
+            _magWellSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) {
+                return false;
+            });
+            _crank.onFrameUpdate(snap, script);
+            _gunMagazine = {};
+            _visuals.onFrameUpdate(_gunMagazine, true, false);
+            return;
+        }
+        _crank.clear();
         // the magazine release starts the reload
         if (input::controllers().check(g_config.magReleaseBinding)) {
             if (!_scripted.start(snap, script)) {

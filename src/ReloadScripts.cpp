@@ -74,6 +74,18 @@ namespace
             }
             script.parts.emplace(name, std::move(part));
         }
+        if (json.contains("crank")) {
+            const auto& c = json.at("crank");
+            const auto point = [&](const char* key) {
+                const auto& v = c.at(key);
+                return RE::NiPoint3(v[0].get<float>(), v[1].get<float>(), v[2].get<float>());
+            };
+            script.crank = vreload::ReloadScript::Crank{ .driver = c.value("driver", ""),
+                .pivot = point("pivot"),
+                .axis = point("axis"),
+                .handle = point("handle"),
+                .radius = c.value("radius", 0.0f) };
+        }
         return script;
     }
 }

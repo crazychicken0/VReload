@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AmmoProbe.h"
+#include "CrankCharge.h"
 #include "MagazineVisuals.h"
 #include "ScriptedReload.h"
 #include "vr/game/WandActivationSphere.h"
@@ -106,6 +107,8 @@ namespace vreload
         // the weapon and where its open end is, for the weapon it was measured on
         MagazineVisuals _visuals;
         ScriptedReload _scripted;
+        // a gun charged by its hand crank: live whenever it is drawn
+        CrankCharge _crank;
         // the magazine came out of a gun fired dry: nothing in the chamber, so the next one seated needs the charging
         // handle worked (its script's bolt steps, _scripted) before the gun fires
         bool _chamberEmpty = false;
@@ -128,6 +131,11 @@ namespace vreload
         [[nodiscard]] const ScriptedReload::Status& scriptedStatus() const
         {
             return _scripted.status();
+        }
+
+        [[nodiscard]] const CrankCharge::Status& crankStatus() const
+        {
+            return _crank.status();
         }
 
     private:

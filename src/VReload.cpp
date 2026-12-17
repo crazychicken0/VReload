@@ -31,6 +31,7 @@ namespace
         std::uint32_t vetoes = 0;
         std::string manualState;
         vreload::ScriptedReload::Status scripted;
+        vreload::CrankCharge::Status crank;
         bool hasPouch = false;
         std::array<float, 3> pouchWorld{};
         bool hasMagWell = false;
@@ -51,7 +52,8 @@ namespace vreload
 
         devbench::setStateProvider<VReloadState>(
             "weapon: the equipped weapon's name, its ammo type, and the rounds loaded out of the magazine capacity; scriptedReload: the step-by-step reload's step, its progress, "
-            "and in world space where the offhand should go (targetWorld) and where its palm is (palmWorld)",
+            "and in world space where the offhand should go (targetWorld) and where its palm is (palmWorld); crank: a hand-cranked gun's (the laser musket's) crank, always live: "
+            "its pivot, axis and handle in world space, whether held, its angle, the winding toward the next charge and the charges wound",
             [this](VReloadState& state) {
                 const auto& snap = _ammoProbe.last();
                 state.hasWeapon = snap.hasWeapon;
@@ -64,6 +66,7 @@ namespace vreload
                 state.vetoes = _reloadSpike.vetoCount();
                 state.manualState = ManualReload::stateName(_manualReload.state());
                 state.scripted = _manualReload.scriptedStatus();
+                state.crank = _manualReload.crankStatus();
                 if (const auto pouch = _manualReload.pouchWorld()) {
                     state.hasPouch = true;
                     state.pouchWorld = { pouch->x, pouch->y, pouch->z };
@@ -94,7 +97,18 @@ namespace vreload
                             { "wantsPouch", state.scripted.wantsPouch },
                             { "closes", state.scripted.closes },
                             { "targetWorld", state.scripted.targetWorld },
-                            { "palmWorld", state.scripted.palmWorld } } } };
+                            { "palmWorld", state.scripted.palmWorld } } },
+                    { "crank",
+                        { { "active", state.crank.active },
+                            { "atHandle", state.crank.atHandle },
+                            { "grabbed", state.crank.grabbed },
+                            { "angle", state.crank.angle },
+                            { "toCharge", state.crank.toCharge },
+                            { "charges", state.crank.charges },
+                            { "pivotWorld", state.crank.pivotWorld },
+                            { "axisWorld", state.crank.axisWorld },
+                            { "handleWorld", state.crank.handleWorld },
+                            { "palmWorld", state.crank.palmWorld } } } };
             });
     }
 

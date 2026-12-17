@@ -263,6 +263,27 @@ def build(path):
                 s["axis"] = [round(v, 4) for v in t[1]]
                 s["degrees"] = round(t[2], 1)
 
+    # a gun charged by a hand crank (the laser musket's) and nothing put in: the crank stays live with the gun drawn,
+    # each turn a charge. The handle is the part that goes round about its own origin over the reload, on an axis
+    # across the gun (the gears inside spin about the barrel and aren't reached)
+    crank = None
+    if steps and all(s["kind"] == "move" for s in steps):
+        for name, p in drivers.items():
+            track = tracks.get(name)
+            h = [x for x in p["handles"] if x]
+            origins = [apply(track[i][0], [0.0, 0.0, 0.0]) for i in window if track and track[i]]
+            if len(h) < 3 or not origins or max(math.dist(o, origins[0]) for o in origins) > 1.5:
+                continue
+            t = turning({"driver": name, "t0": times[window[0]], "t1": times[window[-1]], "path": h})
+            if not t or t[2] < 300.0 or abs(t[1][1]) > 0.7:
+                continue
+            radius = math.dist(h[0], t[0])
+            if radius < 2.0:
+                continue
+            if crank is None or t[2] > crank["swept"]:
+                crank = {"driver": name, "pivot": [round(v, 3) for v in t[0]], "axis": [round(v, 4) for v in t[1]],
+                         "handle": [round(v, 3) for v in h[0]], "radius": round(radius, 2), "swept": round(t[2], 1)}
+
     # sounds: each SoundPlay in a step, at its place in the step (0..1)
     for i, f in enumerate(frames):
         for e in f.get("ev", []):
@@ -306,6 +327,7 @@ def build(path):
         "refill": round(refill, 3) if refill is not None else None,
         "steps": steps,
         "parts": poses,
+        **({"crank": crank} if crank else {}),
     }
 
 
@@ -335,6 +357,9 @@ def main(argv):
             print(f"{name}: no whole reload recorded; skipped")
             continue
         print(f"{script['gun']} ({script['formId']}): {len(script['steps'])} steps")
+        if script.get("crank"):
+            c = script["crank"]
+            print(f"   crank: {c['driver']} about {c['axis']} at {c['pivot']}, radius {c['radius']}, {c['swept']} deg in the reload")
         for s in script["steps"]:
             sounds = ", ".join(f"{x['sound']}@{x['at']}" for x in s.get("sounds", []))
             p = s["path"]

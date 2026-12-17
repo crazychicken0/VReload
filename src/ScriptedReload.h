@@ -80,6 +80,9 @@ namespace vreload
         // the gun shown as it is and every copy taken away: a weapon put away, a load, a gun with no script
         void clear();
 
+        // the offhand's palm, in the weapon's space
+        [[nodiscard]] static std::optional<RE::NiPoint3> offhandInWeapon(const RE::NiNode* weapon);
+
     private:
         bool startAt(const AmmoSnapshot& snap, const ReloadScript& script, std::size_t firstStep);
         void throwOutRounds();
@@ -99,9 +102,6 @@ namespace vreload
 
         // the step's progress as a time of the animation
         [[nodiscard]] float animationTime(const ReloadScript& script) const;
-
-        // the offhand's palm, in the weapon's space
-        [[nodiscard]] static std::optional<RE::NiPoint3> offhandInWeapon(const RE::NiNode* weapon);
 
         bool _running = false;
         std::uint32_t _formId = 0;

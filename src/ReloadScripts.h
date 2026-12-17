@@ -64,6 +64,19 @@ namespace vreload
         float stop = 0.0f;
         std::vector<Step> steps;
         std::map<std::string, Part> parts;
+
+        // a gun charged by a hand crank (the laser musket's): the crank is live while the gun is drawn, each turn a
+        // charge, in place of the reload (CrankCharge)
+        struct Crank
+        {
+            std::string driver; // the handle's part
+            RE::NiPoint3 pivot; // weapon space: the axis it turns about, through the pivot
+            RE::NiPoint3 axis;
+            RE::NiPoint3 handle; // its grip at rest
+            float radius = 0.0f;
+        };
+
+        std::optional<Crank> crank;
     };
 
     /**
