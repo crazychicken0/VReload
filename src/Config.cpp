@@ -19,6 +19,8 @@ namespace
         // in power armor the body is larger and the hand meets the pouch further out: a larger zone
         auto zonePA = zone;
         zonePA.scale = 32.0f;
+        // forward and down from the hip joint, where the hand reaches in the suit's larger body
+        zonePA.translate = RE::NiPoint3(-3.0f, 20.0f, -5.0f);
         return {
             .zone = zone,
             .zonePA = zonePA,

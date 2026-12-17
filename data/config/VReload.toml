@@ -52,7 +52,7 @@ kMagWellSetBinding = { hand = "offhand", type = "press", button = "thumbstick" }
 [VReload_Pouch]
 tZone = { pos = [0.0, 0.0, 0.0], scale = 24.0 }
 # In power armor, whose body is larger.
-tZonePA = { pos = [0.0, 0.0, 0.0], scale = 32.0 }
+tZonePA = { pos = [-3.0, 20.0, -5.0], scale = 32.0 }
 # How far out from the hip joint, level and away from the pelvis, the pouch sits (game units).
 fHipOutward = 9.0
 fHipOutwardPA = 20.0
@@ -136,4 +136,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 9
+iVersion = 10

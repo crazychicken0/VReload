@@ -1,6 +1,7 @@
 #include "MagazineVisuals.h"
 
 #include "core/common/MatrixUtils.h"
+#include "core/game/GameUtils.h"
 #include "vr/game/VRPlayerNodes.h"
 
 namespace
@@ -18,6 +19,9 @@ namespace
 
     // a fall that never meets the floor (off a ledge) ends this far below where it started
     constexpr float MAX_FALL = 2000.0f;
+
+    // a mesh the mod ships, whose root (a fade node) holds a magazine copy
+    constexpr auto HOLDER_NIF = "f4cf\\activation-sphere.nif";
 
     // the longest frame a fall steps by, so a pause doesn't throw a magazine through the floor
     constexpr float MAX_STEP = 0.1f;
@@ -75,10 +79,11 @@ namespace vreload
 
     void MagazineVisuals::dropFromHand()
     {
-        if (_inHand) {
-            drop(_inHand.get(), _inHand->world);
-            removeInHand();
+        // the magazine under the hand's holder, where the holder is
+        if (auto* magazine = RE::NiNodeUtils::GetFirstChild(_inHand.get())) {
+            drop(magazine, _inHand->world);
         }
+        removeInHand();
     }
 
     void MagazineVisuals::clear()
@@ -220,7 +225,34 @@ namespace vreload
         // the gun's magazine is hidden when it's copied: the copy is shown
         RE::NiNodeUtils::SetVisible(copied.get(), true);
         copied->collisionObject.reset();
-        return copied;
+        copied->local = RE::NiTransform();
+
+        // the engine draws a mesh only under a fade node, the root of every NIF (the gun's magazine is under the
+        // weapon's): the copy goes under an empty one, the root of a mesh the mod ships, its sphere taken out
+        RE::NiPointer<RE::NiNode> holder;
+        try {
+            holder.reset(game::getClonedNiNodeForNifFile(HOLDER_NIF));
+        } catch (const std::exception& ex) {
+            logger::sampleWarn(30000, "Manual reload: can't load '{}' to hold a magazine copy: {}", HOLDER_NIF, ex.what());
+            return {};
+        }
+        if (!holder) {
+            return {};
+        }
+        while (!holder->children.empty()) {
+            RE::NiPointer<RE::NiAVObject> held;
+            holder->DetachChildAt(0, held);
+        }
+        holder->name = "VReload_Magazine";
+        holder->collisionObject.reset();
+        holder->local = RE::NiTransform();
+        if (auto* fade = holder->IsFadeNode()) {
+            fade->GetFadeNodeRuntimeData().currentFade = 1.0f;
+        } else {
+            logger::sampleWarn(30000, "Manual reload: '{}' has no fade node root; the magazine copy may not show", HOLDER_NIF);
+        }
+        holder->AttachChild(copied.get(), true);
+        return RE::NiPointer<RE::NiAVObject>(holder.get());
     }
 
     RE::NiNode* MagazineVisuals::worldParent()

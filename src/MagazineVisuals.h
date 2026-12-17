@@ -64,7 +64,8 @@ namespace vreload
         void drop(RE::NiAVObject* source, const RE::NiTransform& world);
         void updateDropped(float dt);
 
-        // a copy of the object, shown, with no parent; null if it can't be copied (a skinned mesh)
+        // a copy of the object, shown, under a fade node of its own with no parent (the node returned, whose transform
+        // places the copy); null if it can't be copied (a skinned mesh)
         static RE::NiPointer<RE::NiAVObject> copy(RE::NiAVObject* object);
 
         // the node the dropped magazines hang from: the scene's root, which doesn't move with the player
