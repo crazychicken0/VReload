@@ -3,6 +3,7 @@
 #include "core/common/MatrixUtils.h"
 #include "core/game/GameUtils.h"
 #include "core/game/PlayerNodes.h"
+#include "vr/game/Skelly.h"
 #include "vr/game/VRPlayerNodes.h"
 
 namespace
@@ -61,9 +62,10 @@ namespace vreload
             removeInHand();
         }
         if (_inHand) {
-            // follows the offhand wand, whose world the engine already has this frame
+            // turned with the offhand wand, whose world the engine already has this frame, and its middle in the palm of
+            // the hand FRIK draws, which isn't where the wand is
             if (const auto* offhand = game::getOffhandWandNode()) {
-                place(_inHand.get(), copiesParent(), common::MatrixUtils::localToWorldTransform(offhand->world, _inHandLocal));
+                place(_inHand.get(), copiesParent(), inHandWorld(offhand->world, _inHandLocal));
             }
         }
 
@@ -132,7 +134,7 @@ namespace vreload
         const auto center = common::MatrixUtils::localToWorldPoint(local, magazine.centerInMagazine);
         local.translate -= center;
         _inHandLocal = local;
-        place(copied.get(), copiesParent(), common::MatrixUtils::localToWorldTransform(offhand->world, local));
+        place(copied.get(), copiesParent(), inHandWorld(offhand->world, local));
         _inHand = std::move(copied);
         logger::info("Manual reload: magazine shown in the offhand ('{}')", magazine.object->name.c_str());
     }
@@ -220,6 +222,24 @@ namespace vreload
         copied->collisionObject.reset();
         copied->local = RE::NiTransform();
         return copied;
+    }
+
+    RE::NiTransform MagazineVisuals::inHandWorld(const RE::NiTransform& offhandWand, const RE::NiTransform& inWand)
+    {
+        // the magazine's middle is at the wand's origin in inWand: moved from there to the palm
+        auto world = common::MatrixUtils::localToWorldTransform(offhandWand, inWand);
+        const bool leftHanded = RE::VRSettings::IsLeftHandedMode();
+        const auto* side = leftHanded ? "RArm_" : "LArm_";
+        const auto hand = game::Skelly::findBoneWorldTransform(std::string(side) + "Hand");
+        const auto knuckle = game::Skelly::findBoneWorldTransform(std::string(side) + "Finger31");
+        if (hand && knuckle) {
+            // between the wrist and the middle finger's knuckle
+            const auto palm = (hand->translate + knuckle->translate) * 0.5f;
+            world.translate += palm - offhandWand.translate;
+        } else {
+            logger::sampleWarn(30000, "Manual reload: no offhand bones in the player's skeleton; the magazine is held at the controller");
+        }
+        return world;
     }
 
     RE::NiNode* MagazineVisuals::copiesParent()

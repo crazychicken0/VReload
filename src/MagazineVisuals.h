@@ -71,6 +71,10 @@ namespace vreload
         // mesh hung outside it, under the wands or the world's root, isn't drawn); placed in world space each frame
         static RE::NiNode* copiesParent();
 
+        // where the magazine in hand is: turned with the offhand wand (inWand, in its space), its middle in the palm of
+        // the hand FRIK draws, which isn't where the wand is
+        static RE::NiTransform inHandWorld(const RE::NiTransform& offhandWand, const RE::NiTransform& inWand);
+
         // places a copy under copiesParent() at a world transform
         static void place(RE::NiAVObject* object, RE::NiNode* parent, const RE::NiTransform& world);
 
