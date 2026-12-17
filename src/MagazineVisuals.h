@@ -64,8 +64,9 @@ namespace vreload
         void drop(RE::NiAVObject* source, const RE::NiTransform& world);
         void updateDropped(float dt);
 
-        // a copy of the object, shown, with no parent; null if it can't be copied (a skinned mesh)
-        static RE::NiPointer<RE::NiAVObject> copy(RE::NiAVObject* object);
+        // a copy of the object, shown, with no parent; null if it can't be copied (a skinned mesh). showAll shows
+        // everything under it too (a full magazine's rounds); else what was hidden stays hidden
+        static RE::NiPointer<RE::NiAVObject> copy(RE::NiAVObject* object, bool showAll);
 
         // the node the copies hang from: the player's first-person 3D, the lit scene the gun itself is drawn in (a lit
         // mesh hung outside it, under the wands or the world's root, isn't drawn); placed in world space each frame

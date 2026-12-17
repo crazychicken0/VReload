@@ -25,6 +25,19 @@ namespace
     // the longest frame a fall steps by, so a pause doesn't throw a magazine through the floor
     constexpr float MAX_STEP = 0.1f;
 
+    // shows every object under this one: the rounds of a magazine, which the game hides while the gun is empty
+    void showDescendants(RE::NiAVObject* object)
+    {
+        if (const auto* node = object ? object->IsNode() : nullptr) {
+            for (const auto& child : node->children) {
+                if (child) {
+                    RE::NiNodeUtils::SetVisible(child.get(), true);
+                    showDescendants(child.get());
+                }
+            }
+        }
+    }
+
     bool hasSkinnedShape(RE::NiAVObject* object)
     {
         if (!object) {
@@ -123,7 +136,8 @@ namespace vreload
         if (!offhand || !primary || !weapon) {
             return;
         }
-        auto copied = copy(magazine.object);
+        // a full magazine from the pouch: its rounds shown, which the game hides on the gun's empty one
+        auto copied = copy(magazine.object, true);
         if (!copied) {
             return;
         }
@@ -154,7 +168,8 @@ namespace vreload
         if (!parent || !player) {
             return;
         }
-        auto copied = copy(source);
+        // as the gun or the hand shows it: an empty magazine's rounds stay hidden
+        auto copied = copy(source, false);
         if (!copied) {
             return;
         }
@@ -202,7 +217,7 @@ namespace vreload
         }
     }
 
-    RE::NiPointer<RE::NiAVObject> MagazineVisuals::copy(RE::NiAVObject* object)
+    RE::NiPointer<RE::NiAVObject> MagazineVisuals::copy(RE::NiAVObject* object, const bool showAll)
     {
         if (!object) {
             return {};
@@ -219,6 +234,9 @@ namespace vreload
         RE::NiPointer<RE::NiAVObject> copied(clone);
         // the gun's magazine is hidden when it's copied: the copy is shown
         RE::NiNodeUtils::SetVisible(copied.get(), true);
+        if (showAll) {
+            showDescendants(copied.get());
+        }
         copied->collisionObject.reset();
         copied->local = RE::NiTransform();
         return copied;
