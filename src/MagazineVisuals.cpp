@@ -2,6 +2,7 @@
 
 #include "core/common/MatrixUtils.h"
 #include "core/game/GameUtils.h"
+#include "core/game/PlayerNodes.h"
 #include "vr/game/VRPlayerNodes.h"
 
 namespace
@@ -19,9 +20,6 @@ namespace
 
     // a fall that never meets the floor (off a ledge) ends this far below where it started
     constexpr float MAX_FALL = 2000.0f;
-
-    // a mesh the mod ships, whose root (a fade node) holds a magazine copy
-    constexpr auto HOLDER_NIF = "f4cf\\activation-sphere.nif";
 
     // the longest frame a fall steps by, so a pause doesn't throw a magazine through the floor
     constexpr float MAX_STEP = 0.1f;
@@ -63,8 +61,10 @@ namespace vreload
             removeInHand();
         }
         if (_inHand) {
-            // under the offhand wand, whose world the engine already has this frame
-            RE::NiNodeUtils::UpdateWorldDataDown(_inHand.get());
+            // follows the offhand wand, whose world the engine already has this frame
+            if (const auto* offhand = game::getOffhandWandNode()) {
+                place(_inHand.get(), copiesParent(), common::MatrixUtils::localToWorldTransform(offhand->world, _inHandLocal));
+            }
         }
 
         updateDropped((std::min)(dt, MAX_STEP));
@@ -79,9 +79,8 @@ namespace vreload
 
     void MagazineVisuals::dropFromHand()
     {
-        // the magazine under the hand's holder, where the holder is
-        if (auto* magazine = RE::NiNodeUtils::GetFirstChild(_inHand.get())) {
-            drop(magazine, _inHand->world);
+        if (_inHand) {
+            drop(_inHand.get(), _inHand->world);
         }
         removeInHand();
     }
@@ -132,9 +131,8 @@ namespace vreload
         auto local = common::MatrixUtils::worldToLocalTransform(primary->world, magWorld);
         const auto center = common::MatrixUtils::localToWorldPoint(local, magazine.centerInMagazine);
         local.translate -= center;
-        copied->local = local;
-        offhand->AttachChild(copied.get(), true);
-        RE::NiNodeUtils::UpdateWorldDataDown(copied.get());
+        _inHandLocal = local;
+        place(copied.get(), copiesParent(), common::MatrixUtils::localToWorldTransform(offhand->world, local));
         _inHand = std::move(copied);
         logger::info("Manual reload: magazine shown in the offhand ('{}')", magazine.object->name.c_str());
     }
@@ -149,7 +147,7 @@ namespace vreload
 
     void MagazineVisuals::drop(RE::NiAVObject* source, const RE::NiTransform& world)
     {
-        auto* parent = worldParent();
+        auto* parent = copiesParent();
         const auto* player = RE::PlayerCharacter::GetSingleton();
         if (!parent || !player) {
             return;
@@ -162,9 +160,7 @@ namespace vreload
             detach(_dropped.front().object.get());
             _dropped.erase(_dropped.begin());
         }
-        copied->local = common::MatrixUtils::worldToLocalTransform(parent->world, world);
-        parent->AttachChild(copied.get(), true);
-        RE::NiNodeUtils::UpdateWorldDataDown(copied.get());
+        place(copied.get(), parent, world);
 
         // turned over about a level axis that differs from one drop to the next
         const float angle = static_cast<float>(_dropped.size()) * 2.4f;
@@ -180,7 +176,7 @@ namespace vreload
 
     void MagazineVisuals::updateDropped(const float dt)
     {
-        auto* parent = worldParent();
+        auto* parent = copiesParent();
         for (auto it = _dropped.begin(); it != _dropped.end();) {
             auto& dropped = *it;
             dropped.age += dt;
@@ -199,10 +195,7 @@ namespace vreload
                 it = _dropped.erase(it);
                 continue;
             }
-            if (parent && dropped.object->parent == parent) {
-                dropped.object->local = common::MatrixUtils::worldToLocalTransform(parent->world, dropped.world);
-                RE::NiNodeUtils::UpdateWorldDataDown(dropped.object.get());
-            }
+            place(dropped.object.get(), parent, dropped.world);
             ++it;
         }
     }
@@ -226,48 +219,36 @@ namespace vreload
         RE::NiNodeUtils::SetVisible(copied.get(), true);
         copied->collisionObject.reset();
         copied->local = RE::NiTransform();
-
-        // the engine draws a mesh only under a fade node, the root of every NIF (the gun's magazine is under the
-        // weapon's): the copy goes under an empty one, the root of a mesh the mod ships, its sphere taken out
-        RE::NiPointer<RE::NiNode> holder;
-        try {
-            holder.reset(game::getClonedNiNodeForNifFile(HOLDER_NIF));
-        } catch (const std::exception& ex) {
-            logger::sampleWarn(30000, "Manual reload: can't load '{}' to hold a magazine copy: {}", HOLDER_NIF, ex.what());
-            return {};
-        }
-        if (!holder) {
-            return {};
-        }
-        while (!holder->children.empty()) {
-            RE::NiPointer<RE::NiAVObject> held;
-            holder->DetachChildAt(0, held);
-        }
-        holder->name = "VReload_Magazine";
-        holder->collisionObject.reset();
-        holder->local = RE::NiTransform();
-        if (auto* fade = holder->IsFadeNode()) {
-            fade->GetFadeNodeRuntimeData().currentFade = 1.0f;
-        } else {
-            logger::sampleWarn(30000, "Manual reload: '{}' has no fade node root; the magazine copy may not show", HOLDER_NIF);
-        }
-        holder->AttachChild(copied.get(), true);
-        return RE::NiPointer<RE::NiAVObject>(holder.get());
+        return copied;
     }
 
-    RE::NiNode* MagazineVisuals::worldParent()
+    RE::NiNode* MagazineVisuals::copiesParent()
     {
-        const auto* nodes = game::getVRPlayerNodes();
-        RE::NiNode* node = nodes ? nodes->playerWorldNode : nullptr;
-        while (node && node->parent) {
-            node = node->parent;
-        }
+        auto* node = game::getFirstPersonSkeleton();
         static bool logged = false;
         if (node && !logged) {
             logged = true;
-            logger::info("Manual reload: dropped magazines hang from the scene's root '{}'", node->name.c_str());
+            // the chain up to the scene's root, to see where the copies are in the scene graph
+            std::string chain;
+            for (const RE::NiAVObject* up = node; up; up = up->parent) {
+                chain += std::format("{}'{}'", chain.empty() ? "" : " < ", up->name.c_str());
+            }
+            logger::info("Manual reload: magazine copies hang from {}", chain);
         }
         return node;
+    }
+
+    void MagazineVisuals::place(RE::NiAVObject* object, RE::NiNode* parent, const RE::NiTransform& world)
+    {
+        if (!object || !parent) {
+            return;
+        }
+        if (object->parent != parent) {
+            detach(object);
+            parent->AttachChild(object, true);
+        }
+        object->local = common::MatrixUtils::worldToLocalTransform(parent->world, world);
+        RE::NiNodeUtils::UpdateWorldDataDown(object);
     }
 
     void MagazineVisuals::detach(RE::NiAVObject* object)

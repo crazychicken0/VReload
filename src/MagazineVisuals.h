@@ -64,17 +64,22 @@ namespace vreload
         void drop(RE::NiAVObject* source, const RE::NiTransform& world);
         void updateDropped(float dt);
 
-        // a copy of the object, shown, under a fade node of its own with no parent (the node returned, whose transform
-        // places the copy); null if it can't be copied (a skinned mesh)
+        // a copy of the object, shown, with no parent; null if it can't be copied (a skinned mesh)
         static RE::NiPointer<RE::NiAVObject> copy(RE::NiAVObject* object);
 
-        // the node the dropped magazines hang from: the scene's root, which doesn't move with the player
-        static RE::NiNode* worldParent();
+        // the node the copies hang from: the player's first-person 3D, the lit scene the gun itself is drawn in (a lit
+        // mesh hung outside it, under the wands or the world's root, isn't drawn); placed in world space each frame
+        static RE::NiNode* copiesParent();
+
+        // places a copy under copiesParent() at a world transform
+        static void place(RE::NiAVObject* object, RE::NiNode* parent, const RE::NiTransform& world);
 
         static void detach(RE::NiAVObject* object);
 
         RE::NiPointer<RE::NiAVObject> _hidden;
         RE::NiPointer<RE::NiAVObject> _inHand;
+        // the magazine in hand, in the offhand wand's space
+        RE::NiTransform _inHandLocal;
         std::vector<Dropped> _dropped;
         std::chrono::steady_clock::time_point _lastFrame;
     };
