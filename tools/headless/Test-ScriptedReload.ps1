@@ -17,12 +17,15 @@
 #>
 param(
     [string]$Gun = '0009983B',
-    [string]$Ammo = '00075FE4',
+    # left out: the gun's own ammo, found by its name
+    [string]$Ammo = '',
     [int]$TimeoutSeconds = 60,
     [int]$Port = 8931,
     # close the gun's closing steps with a flick of the gun hand (tipped up), not the offhand (with fFlickSpeed lowered:
     # a pose turns the hand in about a second)
-    [switch]$Flick
+    [switch]$Flick,
+    # print how far the palm misses each target
+    [switch]$ShowMiss
 )
 
 $ErrorActionPreference = 'Stop'
@@ -64,11 +67,48 @@ function Get-Sub([object]$A, [object]$B) { @(($A[0] - $B[0]), ($A[1] - $B[1]), (
 function Get-Add([object]$A, [object]$B) { @(($A[0] + $B[0]), ($A[1] + $B[1]), ($A[2] + $B[2])) }
 function Get-Length([object]$V) { [math]::Sqrt($V[0] * $V[0] + $V[1] * $V[1] + $V[2] * $V[2]) }
 
+# a menu a legendary gun opens when it's picked up (the examine menu) is closed
+function Close-BlockingMenus
+{
+    $open = (Invoke-Devbench 'menu' @{ action = 'list' }).openMenus
+    foreach ($name in @('ExamineMenu', 'ContainerMenu', 'BarterMenu', 'MessageBoxMenu', 'LockpickingMenu', 'BookMenu', 'TerminalMenu')) {
+        if ($open -contains $name) {
+            Invoke-Devbench 'menu' @{ action = 'close'; name = $name } | Out-Null
+            Start-Sleep -Milliseconds 800
+        }
+    }
+}
+
+# the gun's ammo by its name: the console's help lists forms of a type whose name has the text
+function Find-AmmoForm([string]$Name)
+{
+    $lines = (Invoke-Devbench 'console' @{ command = "help `"$Name`" 4 AMMO" }).lines
+    foreach ($line in $lines) {
+        if ($line -match "^AMMO:\s+\(([0-9A-Fa-f]{8})\)\s+'(.*)'$" -and $Matches[2] -eq $Name) {
+            return $Matches[1]
+        }
+    }
+    return $null
+}
+
 # the gun, its ammo, drawn and empty
 Send-Console "player.additem $Gun 1"
-Send-Console "player.additem $Ammo 200"
+Start-Sleep -Milliseconds 800
+Close-BlockingMenus
 Send-Console "player.equipitem $Gun"
 Start-Sleep -Seconds 2
+Close-BlockingMenus
+if (-not $Ammo) {
+    # the state can lag the equip by a moment: its ammo name is empty until it catches up
+    for ($try = 0; $try -lt 6 -and -not $Ammo; $try++) {
+        $name = (Get-VReloadState).weapon.ammo
+        if ($name) { $Ammo = Find-AmmoForm $name } else { Start-Sleep -Seconds 1 }
+    }
+    if (-not $Ammo) {
+        throw "No ammo form found named '$((Get-VReloadState).weapon.ammo)'."
+    }
+}
+Send-Console "player.additem $Ammo 200"
 Send-Console 'player.drawweapon'
 Start-Sleep -Seconds 2
 $state = Get-VReloadState
@@ -85,6 +125,8 @@ Start-Sleep -Milliseconds 500
 
 $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
 $lastStep = -1
+$lastMiss = $null
+$gunIn = $false
 $handWorld = $null
 while ((Get-Date) -lt $deadline) {
     $state = Get-VReloadState
@@ -117,9 +159,22 @@ while ((Get-Date) -lt $deadline) {
     }
     # the wand goes where the palm should be: the palm sits a little off the wand, so move by the palm's miss
     $miss = Get-Sub $s.targetWorld $s.palmWorld
+    if ($ShowMiss) { Write-Host ("  palm misses the target by {0:N1} (palm {1:N0},{2:N0},{3:N0})" -f (Get-Length $miss), $s.palmWorld[0], $s.palmWorld[1], $s.palmWorld[2]) }
     if ($null -eq $handWorld) {
         $handWorld = $s.palmWorld
     }
+    # out of reach (the hand stops closing in): the gun comes in to the body, as a player would bring it
+    $missLength = Get-Length $miss
+    if ($null -ne $lastMiss -and $missLength -gt 20 -and [math]::Abs($missLength - $lastMiss) -lt 3 -and -not $gunIn) {
+        Write-Host '  out of reach: bringing the gun in'
+        Invoke-Devbench 'input' @{ action = 'pose'; owner = $owner; hands = @{ primary = @{ node = 'Chest'; root = 'player'; front = 15 } } } | Out-Null
+        Start-Sleep -Milliseconds 1200
+        $gunIn = $true
+        $handWorld = $null
+        $lastMiss = $null
+        continue
+    }
+    $lastMiss = $missLength
     $handWorld = Get-Add $handWorld $miss
     if (-not $s.grabbed -and $s.kind -eq 'move' -and (Get-Length $miss) -lt 6.0) {
         # at the part: take it (a fresh squeeze)
@@ -132,6 +187,8 @@ while ((Get-Date) -lt $deadline) {
 
 $state = Get-VReloadState
 Write-Host ("Reload {0}; loaded {1}/{2}" -f ($(if ($state.scriptedReload.running) { 'still running (timed out)' } else { 'ended' })), $state.weapon.loaded, $state.weapon.capacity)
+$passed = -not $state.scriptedReload.running -and $state.weapon.loaded -eq $state.weapon.capacity -and $lastStep -gt 0
+Write-Host ("RESULT {0} {1} '{2}' loaded {3}/{4}, reached step {5}" -f $Gun, $(if ($passed) { 'PASS' } else { 'FAIL' }), $state.weapon.name, $state.weapon.loaded, $state.weapon.capacity, $lastStep)
 if ($token) {
     Invoke-Devbench 'input' @{ action = 'stop'; owner = $owner; controlToken = $token } | Out-Null
 }
