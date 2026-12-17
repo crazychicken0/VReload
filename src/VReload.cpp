@@ -135,7 +135,7 @@ namespace vreload
         }
         // the spike vetoes every refill the game makes while the manual reload is on; then the manual reload runs on the
         // count the veto left, and the spike takes whatever it set as VReload's own
-        _reloadSpike.onFrameUpdate(AmmoProbe::read(), manualReload);
+        _reloadSpike.onFrameUpdate(AmmoProbe::read(), manualReload, _holdSurvey.isRunning());
         _manualReload.onFrameUpdate(AmmoProbe::read(), _reloadSpike, manualReload);
         _reloadSpike.syncCount();
     }

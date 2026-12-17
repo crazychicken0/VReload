@@ -96,6 +96,7 @@ namespace vreload
                     go(Step::Next);
                 } else {
                     ReloadSpike::setLoadedAmmo(snap, 0, "hold survey");
+                    _refilled = false;
                     go(Step::Empty);
                 }
             }
@@ -116,7 +117,11 @@ namespace vreload
             break;
         case Step::WaitRefill:
             if (snap.weaponFormId == gun->GetFormID() && snap.ammoCount > 0) {
-                if (secondsInStep() > AFTER_REFILL && _stepStart != std::chrono::steady_clock::time_point{}) {
+                // the recorder saves on the refill, later this frame: the result is read a moment after
+                if (!_refilled) {
+                    _refilled = true;
+                    _refilledAt = std::chrono::steady_clock::now();
+                } else if (std::chrono::duration<float>(std::chrono::steady_clock::now() - _refilledAt).count() > AFTER_REFILL) {
                     if (g_config.magHolds.contains(_key)) {
                         logger::info("Hold survey: {} done, magazine '{}' recorded", gunName(gun), _key);
                         ++_recorded;

@@ -54,6 +54,8 @@ namespace vreload
         std::uint32_t _ownWeapon = 0;
         bool _drawAsked = false;
         bool _given = false;
+        bool _refilled = false;
+        std::chrono::steady_clock::time_point _refilledAt;
         std::string _key;
         int _recorded = 0;
         int _known = 0;

@@ -58,9 +58,9 @@ namespace vreload
         _holsteredCounts.clear();
     }
 
-    void ReloadSpike::onFrameUpdate(const AmmoSnapshot& snap, const bool forceVeto)
+    void ReloadSpike::onFrameUpdate(const AmmoSnapshot& snap, const bool forceVeto, const bool neverVeto)
     {
-        const bool veto = forceVeto || g_config.vetoVanillaReload;
+        const bool veto = !neverVeto && (forceVeto || g_config.vetoVanillaReload);
         _refillThisFrame = false;
         const auto gunState = readGunState();
         if (g_config.logGunState && gunState != _lastGunState) {

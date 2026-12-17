@@ -18,8 +18,9 @@ namespace vreload
     class ReloadSpike
     {
     public:
-        // forceVeto: veto every refill the game makes, whatever bVetoVanillaReload says (manual reload on)
-        void onFrameUpdate(const AmmoSnapshot& snap, bool forceVeto = false);
+        // forceVeto: veto every refill the game makes, whatever bVetoVanillaReload says (manual reload on); neverVeto:
+        // veto none, whatever it says (the hold survey, whose reloads must refill)
+        void onFrameUpdate(const AmmoSnapshot& snap, bool forceVeto = false, bool neverVeto = false);
         void reset();
 
         // the game's gun state of the player (RE::GUN_STATE), read the VR way; for logs and devbench
