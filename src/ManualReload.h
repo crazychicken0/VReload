@@ -30,7 +30,15 @@ namespace vreload
             MagInHand, // the offhand holds a magazine
         };
 
-        void onFrameUpdate(const AmmoSnapshot& snap, const ReloadSpike& spike);
+        // enabled: the manual reload runs the gun (bManualReload, and no hold survey); off, the game's own reload plays
+        // and how it holds the magazine is recorded
+        void onFrameUpdate(const AmmoSnapshot& snap, const ReloadSpike& spike, bool enabled);
+
+        // the drawn gun's magazine, by its shape's name; empty if VReload doesn't know it
+        [[nodiscard]] const std::string& gunMagazineKey() const
+        {
+            return _gunMagazineKey;
+        }
         void reset();
 
         // before a load, while the old world is still there: takes the magazines VReload made out of it
@@ -91,6 +99,7 @@ namespace vreload
         MagazineVisuals::GunMagazine _measured;
         RE::NiPoint3 _magEndInWeapon;
         std::uint32_t _measuredFormId = 0;
+        std::string _gunMagazineKey;
 
         RE::NiPointer<RE::NiNode> _pouchAnchor;
         RE::NiPointer<RE::NiNode> _magWellAnchor;

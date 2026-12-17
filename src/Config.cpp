@@ -61,6 +61,7 @@ namespace vreload
         fillMagBinding = getInputBindingValue(config, DEFAULT_SECTION, "kFillMagBinding", DEFAULT_FILL_MAG_BINDING);
 
         manualReload = config[DEFAULT_SECTION]["bManualReload"].value_or(true);
+        recordHoldsForAllGuns = config[DEFAULT_SECTION]["bRecordHoldsForAllGuns"].value_or(false);
         magReleaseBinding = getInputBindingValue(config, DEFAULT_SECTION, "kMagReleaseBinding", DEFAULT_MAG_RELEASE_BINDING);
         pouch = loadWandActivationConfig(config, POUCH_SECTION, pouchDefaults());
         pouchHipOutward = config[POUCH_SECTION]["fHipOutward"].value_or(9.0f);

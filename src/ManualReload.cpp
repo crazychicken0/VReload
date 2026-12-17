@@ -144,9 +144,9 @@ namespace vreload
         }
     }
 
-    void ManualReload::onFrameUpdate(const AmmoSnapshot& snap, const ReloadSpike& spike)
+    void ManualReload::onFrameUpdate(const AmmoSnapshot& snap, const ReloadSpike& spike, const bool enabled)
     {
-        const bool managed = g_config.manualReload && snap.hasWeapon && snap.ammoCapacity > 0;
+        const bool managed = enabled && snap.hasWeapon && snap.ammoCapacity > 0;
 
         // a weapon drawn keeps the count it was put away with (the spike's re-equip veto): an empty one has no magazine
         if (snap.weaponFormId != _weaponFormId) {
@@ -158,10 +158,11 @@ namespace vreload
         if (!managed || !game::isWeaponDrawn() || isMenuOpen()) {
             updateSuppression(false, false);
             // the manual reload off: the game plays its own reload, whose animation shows how to hold the magazine
-            if (!g_config.manualReload && snap.hasWeapon && snap.ammoCapacity > 0 && game::isWeaponDrawn()) {
+            if (!enabled && snap.hasWeapon && snap.ammoCapacity > 0 && game::isWeaponDrawn()) {
                 updateMagWellAnchor(snap);
                 _visuals.recordVanillaHold(_gunMagazine, static_cast<int>(snap.ammoCount));
             }
+            _gunMagazineKey = _gunMagazine.key;
             // the gun gets its magazine back to show and the hand lets go; dropped magazines still fall
             _gunMagazine = {};
             _visuals.onFrameUpdate(_gunMagazine, true, false);
@@ -180,6 +181,7 @@ namespace vreload
 
         // the gun's magazine and its well this frame, before anything acts on them
         auto* magWellAnchor = updateMagWellAnchor(snap);
+        _gunMagazineKey = _gunMagazine.key;
 
         // 1. eject: the magazine release, which is the game's reload button, read here before the game would see it
         if (input::controllers().check(g_config.magReleaseBinding)) {

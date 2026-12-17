@@ -79,6 +79,14 @@
           "storage": { "path": ["VReload", "bManualReload"] }
         },
         {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Record every gun's magazine hold",
+          "help": "Unattended, takes a few minutes: VReload gives you each gun in turn and plays the game's own reload, to learn how its animation holds the magazine. Turns itself off when done; your weapon comes back. Stand somewhere safe.",
+          "default": false,
+          "storage": { "path": ["VReload", "bRecordHoldsForAllGuns"] }
+        },
+        {
           "type": "cf.inputBinding",
           "text": "Magazine release",
           "help": "The button the game reloads with. Keep it on that button, or the game's reload still runs.",

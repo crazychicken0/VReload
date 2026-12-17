@@ -58,6 +58,9 @@ namespace vreload
         // space, taken from the game's own reload animation (MagazineVisuals records it): [VReload_MagHolds]
         std::map<std::string, RE::NiTransform> magHolds;
 
+        // record how the game's reload holds the magazine of every gun, unattended (HoldSurvey); turned off when done
+        bool recordHoldsForAllGuns = false;
+
         static constexpr auto MAG_HOLDS_SECTION = "VReload_MagHolds";
         // saves a magazine's hold, and keeps it at once
         void saveMagHold(const std::string& magazineKey, const RE::NiTransform& hold);

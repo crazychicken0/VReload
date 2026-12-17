@@ -144,7 +144,13 @@ first-person skeleton's offhand bone (`LArm_Hand`), VReload takes the magazine i
 refills it writes a line under `[VReload_MagHolds]` in the user's `VReload.toml`, keyed by the magazine's shape name
 (without the `:n`): `"x, y, z"` and the rotation's 9 numbers, column by column. The log says
 `recorded how the game's reload holds the magazine`, or why it couldn't (the animation never held it still in the
-hand). Turn `bManualReload` back on. A modded gun with its own reload animation records the same way: put its line in
+hand). Turn `bManualReload` back on.
+
+`bRecordHoldsForAllGuns = true` does it for every gun at once, unattended: VReload gives the player each playable gun
+that takes ammo in turn (the game's and every plugin's), empties it, plays the game's reload (`PlayIdleAction` with
+`ActionReload`), records the hold, takes the gun back, and at the end gives back the player's weapon and turns the
+setting off. A magazine that already has a hold is skipped. Each gun is tried with its default parts, so a magazine
+only a mod of the gun fits (a large magazine) isn't recorded that way: equip it and reload it by hand. A modded gun with its own reload animation records the same way: put its line in
 the add-on's notes, or ship it for players to paste. A magazine with no hold is held in the palm, turned with the
 controller.
 

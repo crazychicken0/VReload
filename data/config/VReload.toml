@@ -39,6 +39,11 @@ kFillMagBinding = { hand = "offhand", type = "doublepress", button = "a" }
 # while the gun is empty, so a pull on an empty gun clicks instead of reloading.
 bManualReload = true
 
+# Record how the game's own reload holds every gun's magazine, unattended: VReload gives you each gun in turn,
+# plays its reload and writes the hold under [VReload_MagHolds]. Takes a few minutes; stand somewhere safe.
+# Turns itself off when done, and your own weapon comes back.
+bRecordHoldsForAllGuns = false
+
 # The magazine release: the button the game reloads with. Keep it on that button, or the game's
 # reload still runs (VReload then undoes its refill and logs a warning).
 kMagReleaseBinding = { hand = "primary", type = "press", button = "grip" }

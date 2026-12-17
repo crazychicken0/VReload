@@ -81,6 +81,7 @@ namespace vreload
         _ammoProbe.reset();
         _reloadSpike.reset();
         _manualReload.reset();
+        _holdSurvey.reset();
         _sessionReady = true;
         _framesSinceLoading = 0;
         _probeLoggedActive = false;
@@ -122,16 +123,20 @@ namespace vreload
             logger::info("Loading screen closed - ammo probe active");
             ReloadAnimBlock::install();
         }
+        // the hold survey steps aside the manual reload while it plays the game's reloads, one gun after another
+        _holdSurvey.onFrameUpdate(AmmoProbe::read(), _manualReload.gunMagazineKey());
+        const bool manualReload = g_config.manualReload && !_holdSurvey.isRunning();
+
         // the game's reload animation never plays while the manual reload runs the gun (its auto-reload on the last shot)
-        ReloadAnimBlock::setBlocking(g_config.manualReload);
+        ReloadAnimBlock::setBlocking(manualReload);
 
         if (g_config.ammoLogEnabled) {
             _ammoProbe.onFrameUpdate(g_config.ammoLogIntervalSec);
         }
         // the spike vetoes every refill the game makes while the manual reload is on; then the manual reload runs on the
         // count the veto left, and the spike takes whatever it set as VReload's own
-        _reloadSpike.onFrameUpdate(AmmoProbe::read(), g_config.manualReload);
-        _manualReload.onFrameUpdate(AmmoProbe::read(), _reloadSpike);
+        _reloadSpike.onFrameUpdate(AmmoProbe::read(), manualReload);
+        _manualReload.onFrameUpdate(AmmoProbe::read(), _reloadSpike, manualReload);
         _reloadSpike.syncCount();
     }
 }
