@@ -162,10 +162,7 @@ namespace vreload
         const auto world = inHandWorld(magazine.key, offhand->world, local);
         place(copied.get(), copiesParent(), world);
         _inHand = std::move(copied);
-        const bool recorded = g_config.magHolds.contains(magazine.key);
-        logger::info("Manual reload: magazine '{}' shown in the offhand, {}",
-            magazine.key,
-            recorded ? "held as the game's reload holds it" : "in the palm (no hold recorded: play the game's reload of this gun once with bManualReload off)");
+        logger::info("Manual reload: magazine '{}' shown in the offhand, in the palm", magazine.key);
     }
 
     void MagazineVisuals::removeInHand()
@@ -353,12 +350,9 @@ namespace vreload
 
     RE::NiTransform MagazineVisuals::inHandWorld(const std::string& key, const RE::NiTransform& offhandWand, const RE::NiTransform& inWand)
     {
-        // as the game's own reload animation holds this magazine, in the hand FRIK draws
-        if (const auto hold = g_config.magHolds.find(key); hold != g_config.magHolds.end()) {
-            if (const auto bone = offhandBone()) {
-                return common::MatrixUtils::localToWorldTransform(*bone, hold->second);
-            }
-        }
+        // a hold recorded from the game's reload (Config::magHolds) isn't used: FO4VR's reload animates the gun's parts and
+        // not the hands, so the magazine's place against the hand bone there says nothing about how a hand holds it
+        (void)key;
         // the magazine's middle is at the wand's origin in inWand: moved from there to the palm
         auto world = common::MatrixUtils::localToWorldTransform(offhandWand, inWand);
         const bool leftHanded = RE::VRSettings::IsLeftHandedMode();

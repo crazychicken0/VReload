@@ -170,6 +170,10 @@ it along:
 
 - `move`: the offhand squeezes grip at the part (a lever, a cover, a bolt, the barrels, a cylinder) and moves it along
   its path; the step is done at the path's end. A move shorter than 4 units (a latch) plays by itself once taken.
+  A move marked `"closes": true` (it brings its part back to rest: the barrels up, a cylinder in) is also done by
+  flicking the gun (`fFlickSpeed`). A move marked `"opens": true` (the move just before a load, that isn't a bolt:
+  a break action's barrels, a cylinder) falls open by itself, and the round meshes in the gun's parts (by name:
+  shell, case, casing, cartridge, bullet) are thrown out, hidden until the load.
 - `eject`: the ammo part (a cell, a canister) slides out and falls, by itself.
 - `insert`: the offhand takes ammo from the pouch, brings it to the start of the path's last 10 units (the port), and
   pushes it in along them. A step with no `driver` and a one-point path is a **load**: loose rounds (shells, a
@@ -178,6 +182,9 @@ it along:
 While a reload runs, every moving part of the gun is shown as the animation has it at the moment the steps have
 reached, so a part that moves with another one (a cover opening as the cell comes out) moves too. The gun fills when
 the last step is done; with a round left in the chamber, a bolt or charging handle step after the insert is skipped.
+
+A magazine gun keeps its magazine reload, but when it was fired dry, the magazine seated leaves it empty until the
+first `WeaponBolt` move after its script's last insert (the charging handle, the slide, the bolt) is worked.
 
 ### The format
 

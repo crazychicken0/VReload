@@ -210,6 +210,13 @@ def build(path):
             steps.insert(k + 1, {"kind": "insert", "driver": "", "t0": round(a, 3), "t1": round(max(b, a + 0.1), 3),
                                  "path": [[round(v, 2) for v in point]], "load": True})
 
+    # a hinge that opens onto the loading (a break action's barrels, a flare gun's, a cylinder) falls open by itself, as
+    # a real one does when its latch is pressed; a bolt is worked by hand
+    for k in range(len(steps) - 1):
+        s, after = steps[k], steps[k + 1]
+        if s["kind"] == "move" and s["driver"] != "WeaponBolt" and after["kind"] == "insert" and after.get("load"):
+            s["opens"] = True
+
     # sounds: each SoundPlay in a step, at its place in the step (0..1)
     for i, f in enumerate(frames):
         for e in f.get("ev", []):
@@ -286,7 +293,7 @@ def main(argv):
             sounds = ", ".join(f"{x['sound']}@{x['at']}" for x in s.get("sounds", []))
             p = s["path"]
             print(f"   {s['t0']:5.2f}-{s['t1']:5.2f}s  {s['kind']:<6} {s['driver']:<22} {len(p):3d} points, "
-                  f"({p[0][0]:.1f},{p[0][1]:.1f},{p[0][2]:.1f}) -> ({p[-1][0]:.1f},{p[-1][1]:.1f},{p[-1][2]:.1f})  {sounds}{'  [closes]' if s.get('closes') else ''}")
+                  f"({p[0][0]:.1f},{p[0][1]:.1f},{p[0][2]:.1f}) -> ({p[-1][0]:.1f},{p[-1][1]:.1f},{p[-1][2]:.1f})  {sounds}{'  [closes]' if s.get('closes') else ''}{'  [opens]' if s.get('opens') else ''}")
         if not show and script["steps"]:
             os.makedirs(out, exist_ok=True)
             with open(os.path.join(out, name.replace(".ndjson", ".json")), "w", encoding="utf-8") as fh:

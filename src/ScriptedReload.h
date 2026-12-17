@@ -31,6 +31,12 @@ namespace vreload
         // the magazine release: starts the reload (true), or does nothing while one runs
         bool start(const AmmoSnapshot& snap, const ReloadScript& script);
 
+        /**
+         * After the magazine reload seated a magazine in a gun fired dry: its charging handle, bolt or slide (the script's
+         * WeaponBolt moves after its last insert) still has to be worked before it fires. False if the script has none.
+         */
+        bool startChambering(const AmmoSnapshot& snap, const ReloadScript& script);
+
         // every frame the gun is drawn and the manual reload runs it
         void onFrameUpdate(const AmmoSnapshot& snap, const ReloadScript& script);
 
@@ -75,6 +81,9 @@ namespace vreload
         void clear();
 
     private:
+        bool startAt(const AmmoSnapshot& snap, const ReloadScript& script, std::size_t firstStep);
+        void throwOutRounds();
+
         struct Shown
         {
             RE::NiPointer<RE::NiAVObject> original;
@@ -111,6 +120,8 @@ namespace vreload
         std::chrono::steady_clock::duration _frameTime{};
         std::map<std::string, Shown> _shown;
         bool _flicked = false;
+        // the rounds a break action or a cylinder threw out when it opened: hidden in its copy until the new ones are in
+        std::vector<RE::NiPointer<RE::NiAVObject>> _spent;
         RE::NiMatrix3 _lastRotation;
         bool _hasLastRotation = false;
 

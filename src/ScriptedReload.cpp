@@ -93,13 +93,37 @@ namespace vreload
 {
     bool ScriptedReload::start(const AmmoSnapshot& snap, const ReloadScript& script)
     {
-        if (_running) {
+        return startAt(snap, script, 0);
+    }
+
+    bool ScriptedReload::startChambering(const AmmoSnapshot& snap, const ReloadScript& script)
+    {
+        std::size_t lastInsert = script.steps.size();
+        for (std::size_t i = 0; i < script.steps.size(); ++i) {
+            if (script.steps[i].kind == Kind::Insert) {
+                lastInsert = i;
+            }
+        }
+        if (lastInsert == script.steps.size()) {
+            return false;
+        }
+        for (std::size_t i = lastInsert + 1; i < script.steps.size(); ++i) {
+            if (script.steps[i].kind == Kind::Move && script.steps[i].driver == "WeaponBolt") {
+                return startAt(snap, script, i);
+            }
+        }
+        return false;
+    }
+
+    bool ScriptedReload::startAt(const AmmoSnapshot& snap, const ReloadScript& script, const std::size_t firstStep)
+    {
+        if (_running || firstStep >= script.steps.size()) {
             return false;
         }
         clear();
         _running = true;
         _formId = snap.weaponFormId;
-        _step = 0;
+        _step = firstStep;
         _progress = 0.0f;
         _grabbed = false;
         _ammoInHand = false;
@@ -108,7 +132,7 @@ namespace vreload
         _stepStart = std::chrono::steady_clock::now();
         _inserted = false;
         _ammoOut = false;
-        _waitingOnInsert = !script.steps.empty() && script.steps.front().kind == Kind::Insert;
+        _waitingOnInsert = script.steps[_step].kind == Kind::Insert;
         ReloadSpike::setLoadedAmmo(snap, 0, "reload started");
         suppressOffhandGrip(true);
         input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
@@ -126,7 +150,7 @@ namespace vreload
                 break;
             }
         }
-        logger::info("Scripted reload: '{}' started ({} steps, {} rounds left), {}", script.gun, script.steps.size(), snap.ammoCount, describe());
+        logger::info("Scripted reload: '{}' started at step {} of {} ({} rounds left), {}", script.gun, _step + 1, script.steps.size(), snap.ammoCount, describe());
         return true;
     }
 
@@ -165,6 +189,9 @@ namespace vreload
         case Kind::Move:
             if (_flicked) {
                 _progress = (std::min)(1.0f, _progress + std::chrono::duration<float>(_frameTime).count() / FLICK_PLAY);
+            } else if (step.opens) {
+                // the latch let go (the reload button): the barrels or the cylinder fall open by themselves
+                _progress = (std::min)(1.0f, _progress + std::chrono::duration<float>(_frameTime).count() / (std::max)(SHORTEST_PLAY, step.t1 - step.t0));
             } else {
                 updateMove(step, weapon);
             }
@@ -288,10 +315,17 @@ namespace vreload
         }
         _progress = 1.0f;
         poseParts(script, animationTime(script));
+        if (step.opens) {
+            throwOutRounds();
+        }
         logger::info("Scripted reload: step {} of {} done ({} {})", _step + 1, script.steps.size(), kindName(step.kind), step.driver);
         input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Click);
 
         if (step.kind == Kind::Insert) {
+            for (const auto& round : _spent) {
+                RE::NiNodeUtils::SetVisible(round.get(), true);
+            }
+            _spent.clear();
             _ammoInHand = false;
             _ammoEngaged = false;
             _inserted = true;
@@ -333,6 +367,8 @@ namespace vreload
             MagazineVisuals::detach(shown.copy.get());
         }
         _shown.clear();
+        _spent.clear();
+        _status = {};
         _running = false;
         _ammoInHand = false;
         _ammoEngaged = false;
@@ -351,6 +387,8 @@ namespace vreload
             MagazineVisuals::detach(shown.copy.get());
         }
         _shown.clear();
+        _spent.clear();
+        _status = {};
         _ammoVisuals.clear();
         if (_running) {
             logger::info("Scripted reload: stopped ({})", describe());
@@ -394,6 +432,44 @@ namespace vreload
             RE::NiNodeUtils::SetVisible(shown.copy.get(), !hidden);
             MagazineVisuals::place(shown.copy.get(), parent, common::MatrixUtils::localToWorldTransform(weapon->world, key.pose));
         }
+    }
+
+    void ScriptedReload::throwOutRounds()
+    {
+        // the shells or the cases in the opened parts' copies (by their shapes' names): each falls, and the copy shows
+        // none until the new ones are in
+        constexpr std::array<std::string_view, 5> ROUND_WORDS{ "shell", "case", "casing", "cartridge", "bullet" };
+        std::vector<RE::NiAVObject*> rounds;
+        const std::function<void(RE::NiAVObject*)> find = [&](RE::NiAVObject* object) {
+            std::string name = object->name.c_str();
+            std::ranges::transform(name, name.begin(), [](const unsigned char c) {
+                return static_cast<char>(std::tolower(c));
+            });
+            if (std::ranges::any_of(ROUND_WORDS, [&](const std::string_view word) {
+                    return name.contains(word);
+                })) {
+                rounds.push_back(object);
+                return;
+            }
+            if (auto* node = object->IsNode()) {
+                for (auto& child : node->children) {
+                    if (child) {
+                        find(child.get());
+                    }
+                }
+            }
+        };
+        for (auto& [name, shown] : _shown) {
+            if (shown.copy) {
+                find(shown.copy.get());
+            }
+        }
+        for (auto* round : rounds) {
+            _ammoVisuals.dropFromGun(MagazineVisuals::GunMagazine{ .object = round });
+            RE::NiNodeUtils::SetVisible(round, false);
+            _spent.emplace_back(round);
+        }
+        logger::info("Scripted reload: {} round(s) thrown out", rounds.size());
     }
 
     float ScriptedReload::animationTime(const ReloadScript& script) const

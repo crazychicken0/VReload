@@ -155,6 +155,7 @@ namespace vreload
         if (snap.weaponFormId != _weaponFormId) {
             _weaponFormId = snap.weaponFormId;
             _state = snap.ammoCount == 0 ? State::Ejected : State::Seated;
+            _chamberEmpty = snap.ammoCount == 0;
         }
 
         // in a menu the buttons are the menu's (grip is its back button), and the gun still counts as drawn there
@@ -188,6 +189,8 @@ namespace vreload
 
         // the gun's magazine and its well this frame, before anything acts on them
         auto* magWellAnchor = updateMagWellAnchor(snap);
+        _magWellWorld =
+            magWellAnchor ? std::optional(common::MatrixUtils::localToWorldPoint(magWellAnchor->world, g_config.magWell.zoneFor(game::isInPowerArmor()).translate)) : std::nullopt;
         _gunMagazineKey = _gunMagazine.key;
 
         // a gun whose reload is worked step by step, as the game's animation does it (a cell, a breech, a cylinder)
@@ -195,7 +198,19 @@ namespace vreload
             updateScripted(snap, *script);
             return;
         }
+        // the charging handle after a magazine seated in a gun fired dry
         if (_scripted.isRunning()) {
+            if (const auto* script = ReloadScripts::find(snap.weaponFormId)) {
+                updatePouchSphere(false, [] {
+                    return false;
+                });
+                _magWellSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) {
+                    return false;
+                });
+                _scripted.onFrameUpdate(snap, *script);
+                _visuals.onFrameUpdate(_gunMagazine, true, false);
+                return;
+            }
             _scripted.clear();
         }
 
@@ -377,6 +392,7 @@ namespace vreload
     void ManualReload::eject(const AmmoSnapshot& snap, const std::string_view why)
     {
         logger::info("Manual reload: eject ({}), {} rounds back to the ammo carried", why, snap.ammoCount);
+        _chamberEmpty = snap.ammoCount == 0;
         ReloadSpike::setLoadedAmmo(snap, 0, "eject");
         input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
         _visuals.dropFromGun(_gunMagazine);
@@ -405,12 +421,20 @@ namespace vreload
 
     void ManualReload::seat(const AmmoSnapshot& snap)
     {
+        _seatedAt = std::chrono::steady_clock::now();
+        setState(State::Seated);
+        // a gun fired dry: the charging handle is next, and the gun stays empty until it's worked
+        if (const auto* script = g_config.scriptedReloads && _chamberEmpty ? ReloadScripts::find(snap.weaponFormId) : nullptr) {
+            if (_scripted.startChambering(snap, *script)) {
+                input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Click);
+                logger::info("Manual reload: magazine seated; the chamber is empty, the charging handle is next");
+                return;
+            }
+        }
         const auto fill = (std::min)(snap.ammoCapacity, ReloadSpike::carriedAmmo());
         ReloadSpike::setLoadedAmmo(snap, fill, "magazine seated");
         input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Success);
         input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
-        _seatedAt = std::chrono::steady_clock::now();
-        setState(State::Seated);
     }
 
     bool ManualReload::isMenuOpen()

@@ -33,6 +33,8 @@ namespace
         vreload::ScriptedReload::Status scripted;
         bool hasPouch = false;
         std::array<float, 3> pouchWorld{};
+        bool hasMagWell = false;
+        std::array<float, 3> magWellWorld{};
     };
 }
 
@@ -66,9 +68,14 @@ namespace vreload
                     state.hasPouch = true;
                     state.pouchWorld = { pouch->x, pouch->y, pouch->z };
                 }
+                if (const auto well = _manualReload.magWellWorld()) {
+                    state.hasMagWell = true;
+                    state.magWellWorld = { well->x, well->y, well->z };
+                }
             },
             [](const VReloadState& state) -> nlohmann::json {
                 return { { "pouchWorld", state.hasPouch ? nlohmann::json(state.pouchWorld) : nlohmann::json() },
+                    { "magWellWorld", state.hasMagWell ? nlohmann::json(state.magWellWorld) : nlohmann::json() },
                     { "weapon", { { "equipped", state.hasWeapon }, { "name", state.weapon }, { "ammo", state.ammo }, { "loaded", state.loaded }, { "capacity", state.capacity } } },
                     { "reload",
                         { { "gunState", state.gunState },

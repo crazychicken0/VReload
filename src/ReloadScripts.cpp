@@ -44,6 +44,7 @@ namespace
             step.t0 = s.value("t0", 0.0f);
             step.t1 = s.value("t1", 0.0f);
             step.closes = s.value("closes", false);
+            step.opens = s.value("opens", false);
             std::vector<vreload::ReloadPath::Point> points;
             for (const auto& p : s.at("path")) {
                 points.push_back({ p[0].get<float>(), p[1].get<float>(), p[2].get<float>() });

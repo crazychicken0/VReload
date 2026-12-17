@@ -106,10 +106,20 @@ namespace vreload
         // the weapon and where its open end is, for the weapon it was measured on
         MagazineVisuals _visuals;
         ScriptedReload _scripted;
+        // the magazine came out of a gun fired dry: nothing in the chamber, so the next one seated needs the charging
+        // handle worked (its script's bolt steps, _scripted) before the gun fires
+        bool _chamberEmpty = false;
         std::optional<RE::NiPoint3> _pouchWorld;
+        std::optional<RE::NiPoint3> _magWellWorld;
 
     public:
         // the pouch zone's middle in world space this frame, while the manual reload runs a gun
+        // the mag well's center in world space this frame, while the gun has one (devbench's state)
+        [[nodiscard]] std::optional<RE::NiPoint3> magWellWorld() const
+        {
+            return _magWellWorld;
+        }
+
         [[nodiscard]] std::optional<RE::NiPoint3> pouchWorld() const
         {
             return _pouchWorld;

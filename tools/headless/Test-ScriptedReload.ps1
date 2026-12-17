@@ -25,7 +25,10 @@ param(
     # a pose turns the hand in about a second)
     [switch]$Flick,
     # print how far the palm misses each target
-    [switch]$ShowMiss
+    [switch]$ShowMiss,
+    # a magazine gun's own reload (bScriptedReloads on, bScriptedReloadsForMagazines off) after it's fired dry: eject,
+    # a magazine from the pouch seated at the mag well, then the charging handle its script asks for
+    [switch]$DryMagazine
 )
 
 $ErrorActionPreference = 'Stop'
@@ -120,8 +123,31 @@ if (-not $state.weapon.equipped) {
 # take over the hands in the ready pose, and press the magazine release (the primary grip)
 $hold = Invoke-Devbench 'input' @{ action = 'pose'; owner = $owner }
 $token = $hold.controlToken
+if ($DryMagazine) {
+    # fired dry, a shot at a time
+    for ($shot = 0; $shot -lt 80 -and (Get-VReloadState).weapon.loaded -gt 0; $shot++) {
+        Invoke-Devbench 'input' @{ action = 'press'; owner = $owner; hand = 'primary'; buttons = @('trigger'); durationMs = 80 } | Out-Null
+        Start-Sleep -Milliseconds 300
+    }
+    Write-Host "Fired dry: $((Get-VReloadState).weapon.loaded) left"
+    Start-Sleep -Milliseconds 800
+}
 Invoke-Devbench 'input' @{ action = 'press'; owner = $owner; hand = 'primary'; buttons = @('grip'); durationMs = 150 } | Out-Null
 Start-Sleep -Milliseconds 500
+if ($DryMagazine) {
+    $state = Get-VReloadState
+    Write-Host "Magazine reload: $($state.reload.manualReloadState)"
+    Set-LeftHand $state.pouchWorld
+    Set-LeftGrip $true
+    Start-Sleep -Milliseconds 500
+    Write-Host "Magazine reload: $((Get-VReloadState).reload.manualReloadState)"
+    for ($try = 0; $try -lt 4 -and -not (Get-VReloadState).scriptedReload.running; $try++) {
+        Set-LeftHand (Get-VReloadState).magWellWorld
+    }
+    $state = Get-VReloadState
+    Write-Host "Magazine reload: $($state.reload.manualReloadState), loaded $($state.weapon.loaded), charging handle running: $($state.scriptedReload.running)"
+    Set-LeftGrip $false
+}
 
 $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
 $lastStep = -1

@@ -33,6 +33,7 @@ namespace vreload
             ReloadPath path{ {} }; // the driver's grab point through the step, in the weapon's space
             std::vector<Sound> sounds;
             bool closes = false; // brings its part back to rest: a flick of the gun does it too
+            bool opens = false; // opens onto the loading (a break action's barrels, a cylinder): falls open by itself, its rounds thrown out
         };
 
         struct Key
