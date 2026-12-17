@@ -14,8 +14,8 @@ repos:
       - id: prettier
         language_version: "26.13.0"
         types: [json]
-        # Game-exported offsets retain their native layout.
-        exclude: ^data/config/
+        # Game-exported offsets retain their native layout; the reload scripts are generated (tools/reload-anims), compact.
+        exclude: ^data/(config/|mod/F4SE/Plugins/VReload/Reloads/)
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v4.4.0
