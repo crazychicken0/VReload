@@ -1,12 +1,13 @@
 #include "CrankCharge.h"
 
+#include "HandPlacement.h"
 #include "MagazineVisuals.h"
 #include "ReloadSpike.h"
 #include "ScriptedReload.h"
 #include "core/common/MatrixUtils.h"
 #include "core/game/PlayerNodes.h"
+#include "vr/game/VRPlayerNodes.h"
 #include "vr/input/VRControllersHaptic.h"
-#include "vr/input/VRControllersSuppressor.h"
 
 namespace
 {
@@ -18,8 +19,6 @@ namespace
     // the winding one charge takes, and how far the hand goes one way before that way is the winding's
     constexpr float DEGREES_PER_CHARGE = 360.0f;
     constexpr float DIRECTION_TAKEN = 20.0f;
-
-    constexpr auto SUPPRESS_KEY = "VReload_Crank";
 
     float distanceBetween(const RE::NiPoint3& a, const RE::NiPoint3& b)
     {
@@ -94,7 +93,15 @@ namespace vreload
             return;
         }
         const auto& crank = *script.crank;
-        const auto palm = ScriptedReload::offhandInWeapon(weapon);
+        // the palm: the hand FRIK draws, or once the crank is held (FRIK then draws the hand on the knob) the controller,
+        // carrying the palm where it was in it when the knob was taken
+        std::optional<RE::NiPoint3> palm;
+        const auto* wand = game::getOffhandWandNode();
+        if (_grabbed && _palmInWand && wand) {
+            palm = common::MatrixUtils::worldToLocalPoint(weapon->world, common::MatrixUtils::localToWorldPoint(wand->world, *_palmInWand));
+        } else {
+            palm = ScriptedReload::offhandInWeapon(weapon);
+        }
         const bool down = gripDown();
         const float fromCircle = palm ? distanceToCircle(*palm, crank) : 1e9f;
 
@@ -109,6 +116,8 @@ namespace vreload
             if (palm && down && !_gripWasDown && fromCircle < TAKE_DISTANCE) {
                 _grabbed = true;
                 _lastArm.reset();
+                _palmInWand =
+                    wand ? std::optional(common::MatrixUtils::worldToLocalPoint(wand->world, common::MatrixUtils::localToWorldPoint(weapon->world, *palm))) : std::nullopt;
                 _undecided = 0.0f;
                 _direction = 0;
                 input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Tick);
@@ -146,6 +155,18 @@ namespace vreload
             }
         }
         _gripWasDown = down;
+
+        // the hand on the knob, as the game's reload animation holds it while it winds
+        if (_grabbed && script.crankHold) {
+            const auto knob = crank.pivot + apply(rotationAbout(crank.axis, _angle), crank.handle - crank.pivot);
+            RE::NiTransform wrist;
+            wrist.rotate = script.crankHold->wristRotation;
+            wrist.translate = knob + script.crankHold->wristFromGrip;
+            wrist.scale = 1.0f;
+            HandPlacement::place(wrist);
+        } else if (HandPlacement::isPlacing()) {
+            HandPlacement::release();
+        }
 
         poseHandle(script, crank, weapon);
 
@@ -223,18 +244,16 @@ namespace vreload
         const auto& rest = part->second.keys.front().pose;
         const auto turn = rotationAbout(crank.axis, _angle);
         RE::NiTransform pose = rest;
-        pose.rotate = multiply(turn, rest.rotate);
+        // the game's matrices are stored transposed (a point goes through rotate.Transpose()): turning the part by T in
+        // the weapon's space is rotate * T^T
+        pose.rotate = multiply(rest.rotate, turn.Transpose());
         pose.translate = crank.pivot + apply(turn, rest.translate - crank.pivot);
         MagazineVisuals::place(_copy.get(), parent, common::MatrixUtils::localToWorldTransform(weapon->world, pose));
     }
 
     void CrankCharge::suppressGrip(const bool suppress)
     {
-        if (suppress) {
-            f4cf::input::suppressor().suppress(SUPPRESS_KEY, f4cf::input::Hand::Offhand, vr::k_EButton_Grip);
-        } else {
-            f4cf::input::suppressor().release(SUPPRESS_KEY);
-        }
+        HandPlacement::blockTwoHandedHold(suppress);
         _suppressed = suppress;
     }
 
@@ -243,6 +262,10 @@ namespace vreload
         if (_suppressed) {
             suppressGrip(false);
         }
+        if (_grabbed) {
+            HandPlacement::release();
+        }
+        _palmInWand.reset();
         if (_copy) {
             MagazineVisuals::detach(_copy.get());
             _copy.reset();

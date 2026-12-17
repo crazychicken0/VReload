@@ -55,6 +55,7 @@ namespace vreload
         bool _grabbed = false;
         bool _gripWasDown = false;
         std::optional<RE::NiPoint3> _lastArm;
+        std::optional<RE::NiPoint3> _palmInWand; // where the palm was in the controller when the knob was taken
         float _angle = 0.0f; // the handle's turn from rest, degrees
         float _wound = 0.0f; // ratcheted winding toward the next charge, degrees
         float _undecided = 0.0f; // net winding before the direction is taken

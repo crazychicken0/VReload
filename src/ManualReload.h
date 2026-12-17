@@ -2,7 +2,9 @@
 
 #include "AmmoProbe.h"
 #include "CrankCharge.h"
+#include "MagazineSlide.h"
 #include "MagazineVisuals.h"
+#include "ReloadScripts.h"
 #include "ScriptedReload.h"
 #include "vr/game/WandActivationSphere.h"
 
@@ -93,6 +95,18 @@ namespace vreload
         // whether the offhand wand is inside the mag well this frame, measured from its anchor
         [[nodiscard]] static bool isOffhandAtMagWell(const RE::NiNode* parent);
 
+        // the drawn gun's magazine hold from its reload script (the line the magazine slides along, how the hand holds
+        // it), for a magazine VReload shows; null without one, or for a left-handed player
+        [[nodiscard]] const ReloadScript::MagazineHold* magazineHoldFor(const AmmoSnapshot& snap) const;
+
+        // a frame of the magazine in hand near its slide: locks onto it, moves along it as the controller pushes, and puts
+        // the hand on it; Seated when slid home
+        MagazineSlide::Result updateSlide(const ReloadScript::MagazineHold& hold);
+        void endSlide();
+
+        // the slide ended, the hand back to the controller, FRIK's two-handed hold allowed again
+        void releaseMagazineHand();
+
         State _state = State::Seated;
         State _stateBeforeGrab = State::Seated;
         std::uint32_t _weaponFormId = 0;
@@ -114,6 +128,9 @@ namespace vreload
         bool _chamberEmpty = false;
         std::optional<RE::NiPoint3> _pouchWorld;
         std::optional<RE::NiPoint3> _magWellWorld;
+        // the magazine in hand's slide into the gun, while it is carried to a gun that has one
+        std::optional<MagazineSlide> _slide;
+        bool _twoHandedBlocked = false;
 
     public:
         // the pouch zone's middle in world space this frame, while the manual reload runs a gun
@@ -138,7 +155,29 @@ namespace vreload
             return _crank.status();
         }
 
+        // the magazine's slide into the gun this frame, for devbench: a test moves the offhand by openWorld - heldWorld
+        struct SlideStatus
+        {
+            bool hasSlide = false; // the drawn gun's magazine slides in (its script's magazine hold)
+            bool heldAsAnimation = false; // the magazine in hand is held as the reload animation holds it
+            bool on = false;
+            float along = 0.0f;
+            float length = 0.0f;
+            std::array<float, 3> seatWorld{}; // the magazine's origin seated
+            std::array<float, 3> openWorld{}; // and at the slide's open end
+            std::optional<std::array<float, 3>> heldWorld; // where the controller holds the magazine in hand
+        };
+
+        [[nodiscard]] const SlideStatus& slideStatus() const
+        {
+            return _slideStatus;
+        }
+
     private:
+        SlideStatus _slideStatus;
+
+        void updateSlideStatus(const ReloadScript::MagazineHold* hold);
+
         MagazineVisuals::GunMagazine _gunMagazine;
         RE::NiPointer<RE::NiAVObject> _measuredMagazine;
         MagazineVisuals::GunMagazine _measured;

@@ -14,8 +14,10 @@ endif()
 add_executable(${PROJECT_NAME}_tests
   ExampleTests.cpp
   reload/ReloadPathTests.cpp
+  reload/MagazineSlideTests.cpp
   # the plain-std sources under test, as ${SOURCE_DIR}/<area>/<file>.cpp
   ${SOURCE_DIR}/ReloadPath.cpp
+  ${SOURCE_DIR}/MagazineSlide.cpp
 )
 
 # No link-time optimization, which the framework's test pieces are not compiled for

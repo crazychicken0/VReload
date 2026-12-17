@@ -137,12 +137,27 @@ Start-Sleep -Milliseconds 500
 if ($DryMagazine) {
     $state = Get-VReloadState
     Write-Host "Magazine reload: $($state.reload.manualReloadState)"
-    Set-LeftHand $state.pouchWorld
+    $wand = @($state.pouchWorld)
+    Set-LeftHand $wand
     Set-LeftGrip $true
     Start-Sleep -Milliseconds 500
-    Write-Host "Magazine reload: $((Get-VReloadState).reload.manualReloadState)"
-    for ($try = 0; $try -lt 4 -and -not (Get-VReloadState).scriptedReload.running; $try++) {
-        Set-LeftHand (Get-VReloadState).magWellWorld
+    $state = Get-VReloadState
+    Write-Host "Magazine reload: $($state.reload.manualReloadState)"
+    if ($state.magazineSlide.hasSlide) {
+        # a gun whose magazine slides in (its script's hold): onto the line's open end, then pushed home along it
+        for ($try = 0; $try -lt 4 -and -not (Get-VReloadState).magazineSlide.on; $try++) {
+            $s = (Get-VReloadState).magazineSlide
+            if ($null -ne $s.heldWorld) { $wand = Get-Add $wand (Get-Sub $s.openWorld $s.heldWorld) }
+            Set-LeftHand $wand
+        }
+        $s = (Get-VReloadState).magazineSlide
+        $push = Get-Sub $s.seatWorld $s.openWorld
+        $wand = Get-Add $wand @(($push[0] * 1.2), ($push[1] * 1.2), ($push[2] * 1.2))
+        Set-LeftHand $wand
+    } else {
+        for ($try = 0; $try -lt 4 -and -not (Get-VReloadState).scriptedReload.running; $try++) {
+            Set-LeftHand (Get-VReloadState).magWellWorld
+        }
     }
     $state = Get-VReloadState
     Write-Host "Magazine reload: $($state.reload.manualReloadState), loaded $($state.weapon.loaded), charging handle running: $($state.scriptedReload.running)"

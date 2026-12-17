@@ -1,6 +1,7 @@
 #include "ManualReload.h"
 
 #include "Config.h"
+#include "HandPlacement.h"
 #include "MagazineAddons.h"
 #include "MagazineTable.h"
 #include "ReloadScripts.h"
@@ -132,10 +133,12 @@ namespace vreload
         _gunMagazine = {};
         _measuredMagazine.reset();
         _measuredFormId = 0;
+        releaseMagazineHand();
     }
 
     void ManualReload::onSessionUnloading()
     {
+        releaseMagazineHand();
         _visuals.clear();
         _scripted.clear();
         _crank.clear();
@@ -161,8 +164,10 @@ namespace vreload
         }
 
         // in a menu the buttons are the menu's (grip is its back button), and the gun still counts as drawn there
+        _slideStatus = {};
         if (!managed || !game::isWeaponDrawn() || isMenuOpen()) {
             updateSuppression(false, false);
+            releaseMagazineHand();
             // a gun put away ends a reload it was in (a menu only pauses it)
             if (!managed || !game::isWeaponDrawn()) {
                 _scripted.clear();
@@ -198,12 +203,14 @@ namespace vreload
 
         // a gun whose reload is worked step by step, as the game's animation does it (a cell, a breech, a cylinder)
         if (const auto* script = scriptFor(snap)) {
+            releaseMagazineHand();
             updateScripted(snap, *script);
             return;
         }
         // the charging handle after a magazine seated in a gun fired dry
         if (_scripted.isRunning()) {
             if (const auto* script = ReloadScripts::find(snap.weaponFormId)) {
+                releaseMagazineHand();
                 updatePouchSphere(false, [] {
                     return false;
                 });
@@ -281,20 +288,62 @@ namespace vreload
                 return false;
             });
 
+        const auto* hold = magazineHoldFor(snap);
         if (_state == State::MagInHand) {
+            const bool gripHeld = input::controllers().isPressHeldDown(input::Hand::Offhand, vr::k_EButton_Grip);
             if (input::controllers().check(g_config.magWellSetBinding)) {
+                endSlide();
                 setMagWellHere(snap);
-            } else if (isOffhandAtMagWell(magWellAnchor)) {
+            } else if (hold && gripHeld && _visuals.heldByController()) {
+                // a gun whose animation slides its magazine in: seated only when slid home
+                if (updateSlide(*hold) == MagazineSlide::Result::Seated) {
+                    endSlide();
+                    seat(snap);
+                }
+            } else if ((!hold || !_visuals.heldByController()) && isOffhandAtMagWell(magWellAnchor)) {
+                // the mag well zone: a gun with no slide, or a magazine VReload couldn't copy into the hand
                 seat(snap);
-            } else if (!input::controllers().isPressHeldDown(input::Hand::Offhand, vr::k_EButton_Grip)) {
-                logger::info("Manual reload: magazine dropped (grip released away from the mag well)");
+            } else if (!gripHeld) {
+                logger::info("Manual reload: magazine dropped (grip released {})", _slide && _slide->isOn() ? "on its slide, short of the seat" : "away from the mag well");
+                endSlide();
                 input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Stop);
                 _visuals.dropFromHand();
                 setState(_stateBeforeGrab);
             }
+        } else {
+            endSlide();
+        }
+        // the gun's grip is not for FRIK's two-handed hold while the offhand carries a magazine to it
+        if (const bool block = _state == State::MagInHand; block != _twoHandedBlocked) {
+            HandPlacement::blockTwoHandedHold(block);
+            _twoHandedBlocked = block;
         }
 
         _visuals.onFrameUpdate(_gunMagazine, _state == State::Seated, _state == State::MagInHand);
+        updateSlideStatus(hold);
+    }
+
+    void ManualReload::updateSlideStatus(const ReloadScript::MagazineHold* hold)
+    {
+        _slideStatus = {};
+        auto* weapon = game::getWeaponNode();
+        if (!hold || !weapon) {
+            return;
+        }
+        const auto toArray = [](const RE::NiPoint3& p) {
+            return std::array{ p.x, p.y, p.z };
+        };
+        _slideStatus.hasSlide = true;
+        _slideStatus.heldAsAnimation = _visuals.objectInWrist().has_value();
+        _slideStatus.on = _slide && _slide->isOn();
+        _slideStatus.along = _slide ? _slide->along() : 0.0f;
+        _slideStatus.length = hold->slideLength;
+        const auto& seat = _gunMagazine.inWeapon.translate;
+        _slideStatus.seatWorld = toArray(common::MatrixUtils::localToWorldPoint(weapon->world, seat));
+        _slideStatus.openWorld = toArray(common::MatrixUtils::localToWorldPoint(weapon->world, seat + hold->slideOut * hold->slideLength));
+        if (const auto held = _visuals.heldByController()) {
+            _slideStatus.heldWorld = toArray(held->translate);
+        }
     }
 
     const ReloadScript* ManualReload::scriptFor(const AmmoSnapshot& snap) const
@@ -416,8 +465,79 @@ namespace vreload
         _chamberEmpty = snap.ammoCount == 0;
         ReloadSpike::setLoadedAmmo(snap, 0, "eject");
         input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
-        _visuals.dropFromGun(_gunMagazine);
+        // out along the line the game's animation slides it, then it falls
+        RE::NiPoint3 slideOut;
+        auto* weapon = game::getWeaponNode();
+        if (const auto* hold = magazineHoldFor(snap); hold && weapon) {
+            slideOut = common::MatrixUtils::localToWorldPoint(weapon->world, hold->slideOut * hold->slideLength) - weapon->world.translate;
+        }
+        _visuals.dropFromGun(_gunMagazine, slideOut);
         setState(State::Ejected);
+    }
+
+    const ReloadScript::MagazineHold* ManualReload::magazineHoldFor(const AmmoSnapshot& snap) const
+    {
+        // the hold's hand is the right-handed body's left: a left-handed player's offhand is the other
+        if (!_gunMagazine.object || RE::VRSettings::IsLeftHandedMode()) {
+            return nullptr;
+        }
+        const auto* script = ReloadScripts::find(snap.weaponFormId);
+        return script && script->magazineHold && script->magazineHold->slideLength > 0.0f ? &*script->magazineHold : nullptr;
+    }
+
+    MagazineSlide::Result ManualReload::updateSlide(const ReloadScript::MagazineHold& hold)
+    {
+        auto* weapon = game::getWeaponNode();
+        // pushed by the controller: the hand drawn is placed on the magazine once it's on the slide
+        const auto held = _visuals.heldByController();
+        if (!weapon || !held) {
+            endSlide();
+            return MagazineSlide::Result::Free;
+        }
+        if (!_slide) {
+            _slide.emplace(MagazineSlide::Point{ hold.slideOut.x, hold.slideOut.y, hold.slideOut.z }, hold.slideLength);
+        }
+        const auto offset = common::MatrixUtils::worldToLocalPoint(weapon->world, held->translate) - _gunMagazine.inWeapon.translate;
+        const bool wasOn = _slide->isOn();
+        const auto result = _slide->update({ offset.x, offset.y, offset.z });
+        if (!_slide->isOn()) {
+            if (wasOn) {
+                logger::info("Manual reload: magazine off its slide");
+                HandPlacement::release();
+            }
+            return result;
+        }
+        if (!wasOn) {
+            logger::info("Manual reload: magazine on its slide, {:.1f} of {:.1f} out", _slide->along(), hold.slideLength);
+            input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Tick);
+        }
+        // the magazine where the slide has it, and the hand on it as the animation holds it
+        auto magInWeapon = _gunMagazine.inWeapon;
+        const auto along = _slide->offset();
+        magInWeapon.translate += RE::NiPoint3(along[0], along[1], along[2]);
+        _visuals.setSlide(common::MatrixUtils::localToWorldTransform(weapon->world, magInWeapon));
+        if (const auto& inWrist = _visuals.objectInWrist()) {
+            const auto wristFromMagazine = common::MatrixUtils::worldToLocalTransform(*inWrist, RE::NiTransform());
+            HandPlacement::place(common::MatrixUtils::localToWorldTransform(magInWeapon, wristFromMagazine));
+        }
+        return result;
+    }
+
+    void ManualReload::endSlide()
+    {
+        if (_slide && _slide->isOn()) {
+            HandPlacement::release();
+        }
+        _slide.reset();
+    }
+
+    void ManualReload::releaseMagazineHand()
+    {
+        endSlide();
+        if (_twoHandedBlocked) {
+            HandPlacement::blockTwoHandedHold(false);
+            _twoHandedBlocked = false;
+        }
     }
 
     bool ManualReload::grabFromPouch(const AmmoSnapshot& snap)
@@ -568,6 +688,7 @@ namespace vreload
             if (_measuredMagazine.get() == magazine) {
                 _gunMagazine = _measured;
                 _gunMagazine.object = magazine;
+                _gunMagazine.formId = snap.weaponFormId;
                 const std::string_view shapeName = magShape->name.c_str();
                 _gunMagazine.key = std::string(shapeName.substr(0, shapeName.rfind(':')));
             }

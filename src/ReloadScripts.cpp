@@ -86,6 +86,36 @@ namespace
                 .handle = point("handle"),
                 .radius = c.value("radius", 0.0f) };
         }
+        if (json.contains("holds")) {
+            const auto& holds = json.at("holds");
+            const auto vec = [](const nlohmann::json& v) {
+                return RE::NiPoint3(v[0].get<float>(), v[1].get<float>(), v[2].get<float>());
+            };
+            const auto rows = [](const nlohmann::json& m) {
+                RE::NiMatrix3 r;
+                for (int row = 0; row < 3; ++row) {
+                    for (int col = 0; col < 3; ++col) {
+                        r.entry[row][col] = m[row][col].get<float>();
+                    }
+                }
+                return r;
+            };
+            if (holds.contains("crank")) {
+                const auto& c = holds.at("crank");
+                script.crankHold = vreload::ReloadScript::CrankHold{ .wristFromGrip = vec(c.at("wristFromGrip")), .wristRotation = rows(c.at("wristRotation")) };
+            }
+            if (holds.contains("magazine")) {
+                const auto& m = holds.at("magazine");
+                vreload::ReloadScript::MagazineHold hold;
+                hold.slideRest = vec(m.at("slide").at("rest"));
+                hold.slideOut = vec(m.at("slide").at("out"));
+                hold.slideLength = m.at("slide").at("length").get<float>();
+                hold.inWrist.translate = vec(m.at("inWrist").at("translate"));
+                hold.inWrist.rotate = rows(m.at("inWrist").at("rotate"));
+                hold.inWrist.scale = 1.0f;
+                script.magazineHold = hold;
+            }
+        }
         return script;
     }
 }

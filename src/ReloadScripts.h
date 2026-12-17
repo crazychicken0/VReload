@@ -77,6 +77,28 @@ namespace vreload
         };
 
         std::optional<Crank> crank;
+
+        // how the game's first-person reload animation holds the gun's parts with the left hand (tools/reload-anims/
+        // hand_holds.py), in the weapon's space and the game's matrix convention
+        struct CrankHold
+        {
+            RE::NiPoint3 wristFromGrip; // the wrist from the knob's grip point while it winds
+            RE::NiMatrix3 wristRotation;
+        };
+
+        std::optional<CrankHold> crankHold;
+
+        struct MagazineHold
+        {
+            // the straight line the magazine slides out and in along, from its seat
+            RE::NiPoint3 slideRest;
+            RE::NiPoint3 slideOut; // unit direction, away from the seat
+            float slideLength = 0.0f;
+            // the magazine part's pose in the wrist's space as the hand pushes it home
+            RE::NiTransform inWrist;
+        };
+
+        std::optional<MagazineHold> magazineHold;
     };
 
     /**

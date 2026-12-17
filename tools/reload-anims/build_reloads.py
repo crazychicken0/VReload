@@ -47,12 +47,13 @@ def mat(values):
 
 
 def apply(values, point):
-    """A point in a part's own space to the weapon's space, through the part's pose (translation, rows)."""
+    """A point in a part's own space to the weapon's space, through the part's pose (translation, rotation rows as the
+    game stores them). Fallout 4's matrices are stored transposed: a point goes through the rows' transpose, as
+    MatrixUtils::localToWorldPoint has it (translate + rotate.Transpose() * point)."""
     r = mat(values)
-    return [values[0] + r[0][0] * point[0] + r[0][1] * point[1] + r[0][2] * point[2],
-            values[1] + r[1][0] * point[0] + r[1][1] * point[1] + r[1][2] * point[2],
-            values[2] + r[2][0] * point[0] + r[2][1] * point[1] + r[2][2] * point[2]]
-
+    return [values[0] + r[0][0] * point[0] + r[1][0] * point[1] + r[2][0] * point[2],
+            values[1] + r[0][1] * point[0] + r[1][1] * point[1] + r[2][1] * point[2],
+            values[2] + r[0][2] * point[0] + r[1][2] * point[1] + r[2][2] * point[2]]
 
 def build(path):
     header, frames, end = analyze.load(path)

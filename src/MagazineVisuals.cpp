@@ -1,6 +1,7 @@
 #include "MagazineVisuals.h"
 
 #include "Config.h"
+#include "ReloadScripts.h"
 #include "core/common/MatrixUtils.h"
 #include "core/game/GameUtils.h"
 #include "core/game/PlayerNodes.h"
@@ -15,6 +16,9 @@ namespace
     // how fast a dropped magazine starts down, and how fast it turns over as it falls (radians a second)
     constexpr float DROP_START_SPEED = 40.0f;
     constexpr float DROP_SPIN = 3.0f;
+
+    // how fast an ejected magazine slides out of the gun along its slide before it falls (units a second)
+    constexpr float SLIDE_OUT_SPEED = 120.0f;
 
     // how long a magazine lies on the floor, and the most that lie there at once (the oldest goes first)
     constexpr float DROPPED_LIFETIME = 30.0f;
@@ -85,21 +89,66 @@ namespace vreload
             removeInHand();
         }
         if (_inHand) {
-            // turned with the offhand wand, whose world the engine already has this frame, and its middle in the palm of
-            // the hand FRIK draws, which isn't where the wand is
-            if (const auto* offhand = game::getOffhandWandNode()) {
-                place(_inHand.get(), copiesParent(), inHandWorld(_inHandKey, offhand->world, _inHandLocal));
+            const auto* offhand = game::getOffhandWandNode();
+            if (_slideWorld) {
+                // on its slide into the gun: where the slide has it, the hand placed on it
+                place(_inHand.get(), copiesParent(), *_slideWorld);
+            } else if (offhand) {
+                std::optional<RE::NiTransform> world;
+                // as the game's reload animation holds it, in the hand FRIK draws
+                if (_objectInWrist) {
+                    if (const auto bone = offhandBone()) {
+                        world = common::MatrixUtils::localToWorldTransform(*bone, *_objectInWrist);
+                        world->scale = _inHandScale;
+                    }
+                }
+                // else turned with the offhand wand, whose world the engine already has this frame, and its middle in the
+                // palm of the hand FRIK draws, which isn't where the wand is
+                if (!world) {
+                    world = inHandWorld(_inHandKey, offhand->world, _inHandLocal);
+                }
+                place(_inHand.get(), copiesParent(), *world);
+                _heldInWand = common::MatrixUtils::worldToLocalTransform(offhand->world, *world);
             }
         }
+        _slideWorld.reset();
 
         updateDropped((std::min)(dt, MAX_STEP));
     }
 
-    void MagazineVisuals::dropFromGun(const GunMagazine& magazine)
+    void MagazineVisuals::dropFromGun(const GunMagazine& magazine, const RE::NiPoint3& slideOut)
     {
         if (magazine.object) {
-            drop(magazine.object, magazine.object->world);
+            drop(magazine.object, magazine.object->world, slideOut);
         }
+    }
+
+    std::optional<RE::NiTransform> MagazineVisuals::heldByController() const
+    {
+        const auto* offhand = game::getOffhandWandNode();
+        if (!_inHand || !_heldInWand || !offhand) {
+            return std::nullopt;
+        }
+        return common::MatrixUtils::localToWorldTransform(offhand->world, *_heldInWand);
+    }
+
+    std::optional<RE::NiTransform> MagazineVisuals::inMagazineBone(RE::NiNode* weapon, const GunMagazine& magazine)
+    {
+        auto* bone = RE::NiNodeUtils::FindNode(weapon, "WeaponMagazine");
+        if (!bone || !magazine.object) {
+            return std::nullopt;
+        }
+        // under the bone: its locals up to it, which hold while the engine leaves a hidden magazine's world stale
+        RE::NiTransform inBone;
+        for (const RE::NiAVObject* up = magazine.object; up; up = up->parent) {
+            if (up == bone) {
+                return inBone;
+            }
+            inBone = common::MatrixUtils::localToWorldTransform(up->local, inBone);
+        }
+        // beside it: from where the two are in the weapon
+        const auto magWorld = common::MatrixUtils::localToWorldTransform(weapon->world, magazine.inWeapon);
+        return common::MatrixUtils::worldToLocalTransform(bone->world, magWorld);
     }
 
     void MagazineVisuals::dropFromHand()
@@ -159,10 +208,30 @@ namespace vreload
         local.translate -= center;
         _inHandLocal = local;
         _inHandKey = magazine.key;
-        const auto world = inHandWorld(magazine.key, offhand->world, local);
+        _inHandScale = magWorld.scale;
+        _heldInWand.reset();
+        _objectInWrist.reset();
+
+        // held as the game's reload animation holds it, when the gun's script measured that (the right-handed body's left
+        // hand only): the animation's WeaponMagazine bone in the wrist's space, then the magazine in the bone's
+        const auto* script = ReloadScripts::find(magazine.formId);
+        if (script && script->magazineHold && !RE::VRSettings::IsLeftHandedMode()) {
+            if (const auto inBone = inMagazineBone(weapon, magazine)) {
+                _objectInWrist = common::MatrixUtils::localToWorldTransform(script->magazineHold->inWrist, *inBone);
+            }
+        }
+
+        auto world = inHandWorld(magazine.key, offhand->world, local);
+        if (_objectInWrist) {
+            if (const auto bone = offhandBone()) {
+                world = common::MatrixUtils::localToWorldTransform(*bone, *_objectInWrist);
+                world.scale = _inHandScale;
+            }
+        }
         place(copied.get(), copiesParent(), world);
+        _heldInWand = common::MatrixUtils::worldToLocalTransform(offhand->world, world);
         _inHand = std::move(copied);
-        logger::info("Manual reload: magazine '{}' shown in the offhand, in the palm", magazine.key);
+        logger::info("Manual reload: magazine '{}' shown in the offhand, {}", magazine.key, _objectInWrist ? "as the reload animation holds it" : "in the palm");
     }
 
     void MagazineVisuals::removeInHand()
@@ -171,9 +240,12 @@ namespace vreload
             detach(_inHand.get());
             _inHand.reset();
         }
+        _heldInWand.reset();
+        _objectInWrist.reset();
+        _slideWorld.reset();
     }
 
-    void MagazineVisuals::drop(RE::NiAVObject* source, const RE::NiTransform& world)
+    void MagazineVisuals::drop(RE::NiAVObject* source, const RE::NiTransform& world, const RE::NiPoint3& slideOut)
     {
         auto* parent = copiesParent();
         const auto* player = RE::PlayerCharacter::GetSingleton();
@@ -200,6 +272,7 @@ namespace vreload
             .spinAxis = RE::NiPoint3(std::cos(angle), std::sin(angle), 0.0f),
             // the player's feet are the floor here
             .floorZ = (std::max)(player->GetPositionZ(), world.translate.z - MAX_FALL),
+            .slideLeft = slideOut,
         });
     }
 
@@ -209,7 +282,14 @@ namespace vreload
         for (auto it = _dropped.begin(); it != _dropped.end();) {
             auto& dropped = *it;
             dropped.age += dt;
-            if (!dropped.landed) {
+            const float slideLeft = common::MatrixUtils::vec3Len(dropped.slideLeft);
+            if (slideLeft > 0.01f) {
+                // out of the gun along its slide first, unturned
+                const float step = (std::min)(slideLeft, SLIDE_OUT_SPEED * dt);
+                const auto move = dropped.slideLeft * (step / slideLeft);
+                dropped.world.translate += move;
+                dropped.slideLeft -= move;
+            } else if (!dropped.landed) {
                 dropped.velocity.z -= GRAVITY * dt;
                 dropped.world.translate += dropped.velocity * dt;
                 dropped.world.rotate = dropped.world.rotate * common::MatrixUtils::getRotationAxisAngle(dropped.spinAxis, DROP_SPIN * dt);

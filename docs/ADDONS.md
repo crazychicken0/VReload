@@ -138,6 +138,10 @@ A skinned magazine mesh (one bound to bones) isn't copied, and the log says so; 
 
 ### How the magazine is held
 
+A gun whose reload script has a magazine hold (`holds.magazine`, below) holds its magazine as the game's
+first-person reload animation does, and slides it in along the animation's line: see
+[Hand holds](#hand-holds-holds). The rest of this section is the older recorded hold, used without one.
+
 Note: FO4VR doesn't animate the hands in its reload (the hand bones stay still while the gun's parts move), so a hold
 recorded this way is only where the hand happens to be; it is kept for guns whose animation does move the hand.
 
@@ -206,6 +210,53 @@ first `WeaponBolt` move after its script's last insert (the charging handle, the
   each key is `[time, x, y, z, the rotation's 9 numbers row by row, hidden (0/1)]`, in the weapon's space.
 - `sounds` are the game's sound events in the step, by editor ID, at their place in it (0 to 1); not played yet.
 
+### Hand holds (`holds`)
+
+`holds` says how the game's **first-person** reload animation (the `.hkx` in the game's archive, which, unlike the
+recording, moves the hands) holds the gun's parts with the left hand. All in the weapon's space; a rotation is 3 rows
+of 3 numbers as the game stores a matrix (transposed: a point turns by the rows' transpose); "the wrist" is the
+`LArm_Hand` bone.
+
+```json
+"holds": {
+  "animation": "LaserPistol/WPNReload.hkx", "matchError": 0.55,
+  "magazine": {
+    "seatAt": 1.9,
+    "slide": { "rest": [-1.781, 6.779, 4.301], "out": [-0.6235, -0.5155, -0.5878], "length": 10.71, "offLine": 3.82 },
+    "inWrist": { "translate": [8.344, -5.813, 2.897],
+                 "rotate": [[0.315, 0.9434, -0.104], [0.0039, -0.1108, -0.9938], [-0.9491, 0.3127, -0.0386]] },
+    "wristDistance": 10.57
+  }
+}
+```
+
+The laser musket's has a `crank` instead: `{ "from": 0.35, "to": 1.133, "wristFromGrip": [-6.641, -3.66, -2.062],
+"wristRotation": [[0.3137, 0.9462, -0.0795], [-0.0902, 0.1131, 0.9895], [0.9452, -0.3032, 0.1209]], "spread": 11.08 }`.
+`animation` is the matched animation, under `Meshes\Actors\Character\_1stPerson\Animations\`, and `matchError` how
+far its gun parts are from the recording's (units, plus degrees / 10); `from`/`to`, `seatAt`, `spread` and
+`wristDistance` are checks, not read.
+
+- `crank` (a hand-cranked gun's script with `crank`): the wrist's rotation while the hand winds, and its offset from
+  the handle's grip point. While the offhand holds the crank, FRIK puts the hand there, the knob turning in it.
+- `magazine`: `slide` is the straight line the animation moves the `WeaponMagazine` bone along over its last stretch
+  before it seats (up to 12 units): `rest` the bone's seat, `out` the unit direction away from it, `length`, and
+  `offLine` how far the animation strays from the line (a check, not read). `inWrist` is the bone's pose in the
+  wrist's space as it seats: how the hand holds the magazine.
+
+In game, with a magazine VReload shows (above): the copy in the offhand sits in the hand FRIK draws as `inWrist` has
+it; carried within 4 units of the slide's line it locks onto it, slides along it as the controller pushes and pulls
+(the hand drawn on the magazine), and seats only at the end of the line; pulled 8 units off it, or out past its open
+end, it is free again, and letting go of grip on the line drops it. The eject slides the magazine out along the same
+line before it falls. The hand is placed only with FRIK's API v2.3 or later, and only for a right-handed player (the
+hold is the left hand's); without a hold the mag well zone seats the magazine, as before.
+
+`tools/reload-anims/hand_holds.py` writes `holds` into each script: it matches the script to the first-person
+animation whose gun parts move as the recording's do (no table of names), then measures the holds. It needs the
+animations extracted from the game's (or the mod's) archive with `tools/reload-anims/ba2_list.py <archive.ba2>
+WPNReload --out .local/hkx` and the first-person skeleton (`Actors\Character\_1stPerson\CharacterAssets\skeleton.hkx`)
+beside them; `--hkx <folder>` reads them elsewhere, `--print` only shows the matches. Run it after
+`build_reloads.py`, which writes the script without `holds`.
+
 ### Making one for a modded gun
 
 Scripts are generated, not written by hand. With the gun in the game (any load order):
@@ -225,7 +276,6 @@ checking a script's steps. `tools/headless/Test-ScriptedReload.ps1` drives a rel
 
 Each adds its per-gun data, and its section, here when it lands:
 
-- Sliding the magazine into the well, and out of it, along the gun's magazine axis.
 - Chambering on magazine guns: racking the slide or the charging handle (their scripts have it; on with
   `bScriptedReloadsForMagazines`).
 - Per-round loading for shotguns, revolvers and bolt actions (a load step puts all the rounds in at once).

@@ -1,5 +1,7 @@
 #include "VReload.h"
 
+#include "HandPlacement.h"
+
 #include "MagazineAddons.h"
 #include "ReloadAnimBlock.h"
 #include "ReloadRecorder.h"
@@ -32,6 +34,9 @@ namespace
         std::string manualState;
         vreload::ScriptedReload::Status scripted;
         vreload::CrankCharge::Status crank;
+        vreload::ManualReload::SlideStatus slide;
+        bool frik = false;
+        bool handPlaced = false;
         bool hasPouch = false;
         std::array<float, 3> pouchWorld{};
         bool hasMagWell = false;
@@ -53,7 +58,11 @@ namespace vreload
         devbench::setStateProvider<VReloadState>(
             "weapon: the equipped weapon's name, its ammo type, and the rounds loaded out of the magazine capacity; scriptedReload: the step-by-step reload's step, its progress, "
             "and in world space where the offhand should go (targetWorld) and where its palm is (palmWorld); crank: a hand-cranked gun's (the laser musket's) crank, always live: "
-            "its pivot, axis and handle in world space, whether held, its angle, the winding toward the next charge and the charges wound",
+            "its pivot, axis and handle in world space, whether held, its angle, the winding toward the next charge and the charges wound; magazineSlide: the line a gun's "
+            "magazine "
+            "slides in along (its reload animation's): whether on it, how far out, the magazine's seat and the line's open end in world space, and where the controller holds the "
+            "magazine in hand (heldWorld: move the offhand by openWorld - heldWorld to put it on the line); handPlacement: whether FRIK's API places the offhand on a part it "
+            "holds (the crank's knob, a magazine on its slide), and whether it does now",
             [this](VReloadState& state) {
                 const auto& snap = _ammoProbe.last();
                 state.hasWeapon = snap.hasWeapon;
@@ -67,6 +76,9 @@ namespace vreload
                 state.manualState = ManualReload::stateName(_manualReload.state());
                 state.scripted = _manualReload.scriptedStatus();
                 state.crank = _manualReload.crankStatus();
+                state.slide = _manualReload.slideStatus();
+                state.frik = HandPlacement::hasFrik();
+                state.handPlaced = HandPlacement::isPlacing();
                 if (const auto pouch = _manualReload.pouchWorld()) {
                     state.hasPouch = true;
                     state.pouchWorld = { pouch->x, pouch->y, pouch->z };
@@ -108,7 +120,17 @@ namespace vreload
                             { "pivotWorld", state.crank.pivotWorld },
                             { "axisWorld", state.crank.axisWorld },
                             { "handleWorld", state.crank.handleWorld },
-                            { "palmWorld", state.crank.palmWorld } } } };
+                            { "palmWorld", state.crank.palmWorld } } },
+                    { "magazineSlide",
+                        { { "hasSlide", state.slide.hasSlide },
+                            { "heldAsAnimation", state.slide.heldAsAnimation },
+                            { "on", state.slide.on },
+                            { "along", state.slide.along },
+                            { "length", state.slide.length },
+                            { "seatWorld", state.slide.seatWorld },
+                            { "openWorld", state.slide.openWorld },
+                            { "heldWorld", state.slide.heldWorld ? nlohmann::json(*state.slide.heldWorld) : nlohmann::json() } } },
+                    { "handPlacement", { { "frik", state.frik }, { "placing", state.handPlaced } } } };
             });
     }
 
@@ -120,6 +142,7 @@ namespace vreload
         _menus.init();
         MagazineAddons::load();
         ReloadScripts::load();
+        HandPlacement::initialize();
         logger::info("VReload loaded - logging the equipped weapon's loaded ammo");
     }
 
