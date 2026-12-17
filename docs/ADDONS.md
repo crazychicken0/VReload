@@ -129,7 +129,10 @@ A magazine VReload knows (an add-on's or the built-in table's) is also **shown**
 hidden while it's out of the gun, a copy of it falls out on an eject and lies on the floor a while, and a copy is held
 in the offhand from the pouch to the well. The same entry does it: no extra data. VReload shows and hides everything
 under the mount node's child that holds the measured shape, so a magazine whose rounds are a shape of their own goes
-with them. A gun with no entry reloads with an invisible magazine, as before.
+with them. Where the shapes hang from the mount itself (the pipe guns' `P-Mag` holds the magazine, a casing and a
+bullet), the whole mount is the magazine, if everything else under it is named as a round (`bullet`, `casing`,
+`round`, `shell`, `cartridge`, `ammo`): name a magazine's round shapes so. The copy in hand, a full magazine, shows its
+rounds even where the game hides them on the empty gun. A gun with no entry reloads with an invisible magazine, as before.
 
 A skinned magazine mesh (one bound to bones) isn't copied, and the log says so; the gun's magazine is still hidden.
 

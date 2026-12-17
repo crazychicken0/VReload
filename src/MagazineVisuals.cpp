@@ -148,9 +148,14 @@ namespace vreload
         const auto center = common::MatrixUtils::localToWorldPoint(local, magazine.centerInMagazine);
         local.translate -= center;
         _inHandLocal = local;
-        place(copied.get(), copiesParent(), inHandWorld(offhand->world, local));
+        const auto world = inHandWorld(offhand->world, local);
+        place(copied.get(), copiesParent(), world);
         _inHand = std::move(copied);
-        logger::info("Manual reload: magazine shown in the offhand ('{}')", magazine.object->name.c_str());
+        // where it is against the hand, in the offhand wand's space: to see how far its middle is from the palm
+        const auto middle = common::MatrixUtils::worldToLocalPoint(offhand->world, common::MatrixUtils::localToWorldPoint(world, magazine.centerInMagazine));
+        const auto palmOffset = common::MatrixUtils::worldToLocalPoint(offhand->world, world.translate) - local.translate;
+        logger::info("Manual reload: magazine shown in the offhand ('{}'), its middle at [{:.1f}, {:.1f}, {:.1f}], the palm at [{:.1f}, {:.1f}, {:.1f}] (offhand wand space)",
+            magazine.object->name.c_str(), middle.x, middle.y, middle.z, palmOffset.x, palmOffset.y, palmOffset.z);
     }
 
     void MagazineVisuals::removeInHand()

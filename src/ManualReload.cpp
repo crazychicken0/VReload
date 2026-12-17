@@ -31,6 +31,28 @@ namespace
     // the longest a magazine is taken to be, in the weapon's units: a bound larger than that is not the magazine's alone
     constexpr float MAX_MAG_LENGTH = 9.0f;
 
+    // whether everything the mount holds is the magazine's shape or a round of it (a bullet or casing by its name): the
+    // mount is then the magazine alone, not a node that also holds the gun's other parts (the shotgun's WeaponMagazine)
+    bool onlyMagazinePieces(const RE::NiAVObject* mount, const RE::NiAVObject* magShape)
+    {
+        const auto* node = mount ? const_cast<RE::NiAVObject*>(mount)->IsNode() : nullptr;
+        if (!node) {
+            return false;
+        }
+        for (const auto& child : node->children) {
+            if (!child || child.get() == magShape) {
+                continue;
+            }
+            std::string name = child->name.c_str();
+            std::ranges::transform(name, name.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            constexpr std::array<std::string_view, 6> ROUND_WORDS{ "bullet", "casing", "round", "shell", "cartridge", "ammo" };
+            if (std::ranges::none_of(ROUND_WORDS, [&](const std::string_view word) { return name.contains(word); })) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // logs the objects under the magazine's node, a line each, with their positions and bounds in the weapon's space:
     // which way the magazine runs, to place the well on a weapon where below is wrong
     void logMagazineMesh(const RE::NiAVObject* weapon, const RE::NiAVObject* object, const int depth = 0)
@@ -406,6 +428,10 @@ namespace vreload
             }
             if (!magazine->parent) {
                 magazine = const_cast<RE::NiAVObject*>(magShape);
+            } else if (magazine == magShape && onlyMagazinePieces(magNode, magShape)) {
+                // the magazine's shapes hang from the mount itself (the pipe guns' P-Mag holds the magazine, a casing
+                // and a bullet): the whole mount is the magazine, its rounds with it
+                magazine = magNode;
             }
             if (!_visuals.isHidden(magazine)) {
                 _measuredMagazine.reset(magazine);
