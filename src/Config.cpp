@@ -87,9 +87,20 @@ namespace vreload
             for (const auto& [key, value] : *holds) {
                 const auto text = value.value<std::string>();
                 float v[12];
-                if (text &&
-                    std::sscanf(text->c_str(), "%f , %f , %f , %f , %f , %f , %f , %f , %f , %f , %f , %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9], &v[10], &v[11]) ==
-                        12) {
+                if (text && std::sscanf(text->c_str(),
+                                "%f , %f , %f , %f , %f , %f , %f , %f , %f , %f , %f , %f",
+                                &v[0],
+                                &v[1],
+                                &v[2],
+                                &v[3],
+                                &v[4],
+                                &v[5],
+                                &v[6],
+                                &v[7],
+                                &v[8],
+                                &v[9],
+                                &v[10],
+                                &v[11]) == 12) {
                     magHolds[std::string(key.str())] = common::MatrixUtils::getTransform(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], 1.0f);
                 } else {
                     logger::warn("Config: [{}] {} is not \"x, y, z\" and a rotation's 9 numbers; skipped", MAG_HOLDS_SECTION, key.str());

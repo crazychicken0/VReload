@@ -100,6 +100,7 @@ namespace vreload
             std::size_t bestLength = 0;
             float closest = 1e9f; // the closest the magazine came to the hand, for the log
         };
+
         void finishHoldRun();
 
         // places a copy under copiesParent() at a world transform
