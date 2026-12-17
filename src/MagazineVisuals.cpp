@@ -1,5 +1,6 @@
 #include "MagazineVisuals.h"
 
+#include "Config.h"
 #include "core/common/MatrixUtils.h"
 #include "core/game/GameUtils.h"
 #include "core/game/PlayerNodes.h"
@@ -21,6 +22,15 @@ namespace
 
     // a fall that never meets the floor (off a ledge) ends this far below where it started
     constexpr float MAX_FALL = 2000.0f;
+
+    // the hold recorder: how far the magazine has moved from its place in the gun to be out of it, how near the hand's
+    // bone its middle is while held, how little it moves in the hand's space from one frame to the next to be held
+    // still, and the fewest frames of that which make a hold
+    constexpr float OUT_OF_GUN_DISTANCE = 3.0f;
+    constexpr float HELD_DISTANCE = 25.0f;
+    constexpr float STILL_MOVE = 0.4f;
+    constexpr float STILL_TURN = 0.06f;
+    constexpr std::size_t MIN_HOLD_FRAMES = 6;
 
     // the longest frame a fall steps by, so a pause doesn't throw a magazine through the floor
     constexpr float MAX_STEP = 0.1f;
@@ -78,7 +88,7 @@ namespace vreload
             // turned with the offhand wand, whose world the engine already has this frame, and its middle in the palm of
             // the hand FRIK draws, which isn't where the wand is
             if (const auto* offhand = game::getOffhandWandNode()) {
-                place(_inHand.get(), copiesParent(), inHandWorld(offhand->world, _inHandLocal));
+                place(_inHand.get(), copiesParent(), inHandWorld(_inHandKey, offhand->world, _inHandLocal));
             }
         }
 
@@ -148,20 +158,14 @@ namespace vreload
         const auto center = common::MatrixUtils::localToWorldPoint(local, magazine.centerInMagazine);
         local.translate -= center;
         _inHandLocal = local;
-        const auto world = inHandWorld(offhand->world, local);
+        _inHandKey = magazine.key;
+        const auto world = inHandWorld(magazine.key, offhand->world, local);
         place(copied.get(), copiesParent(), world);
         _inHand = std::move(copied);
-        // where it is against the hand, in the offhand wand's space: to see how far its middle is from the palm
-        const auto middle = common::MatrixUtils::worldToLocalPoint(offhand->world, common::MatrixUtils::localToWorldPoint(world, magazine.centerInMagazine));
-        const auto palmOffset = common::MatrixUtils::worldToLocalPoint(offhand->world, world.translate) - local.translate;
-        logger::info("Manual reload: magazine shown in the offhand ('{}'), its middle at [{:.1f}, {:.1f}, {:.1f}], the palm at [{:.1f}, {:.1f}, {:.1f}] (offhand wand space)",
-            magazine.object->name.c_str(),
-            middle.x,
-            middle.y,
-            middle.z,
-            palmOffset.x,
-            palmOffset.y,
-            palmOffset.z);
+        const bool recorded = g_config.magHolds.contains(magazine.key);
+        logger::info("Manual reload: magazine '{}' shown in the offhand, {}",
+            magazine.key,
+            recorded ? "held as the game's reload holds it" : "in the palm (no hold recorded: play the game's reload of this gun once with bManualReload off)");
     }
 
     void MagazineVisuals::removeInHand()
@@ -253,8 +257,108 @@ namespace vreload
         return copied;
     }
 
-    RE::NiTransform MagazineVisuals::inHandWorld(const RE::NiTransform& offhandWand, const RE::NiTransform& inWand)
+    std::optional<RE::NiTransform> MagazineVisuals::offhandBone()
     {
+        return game::Skelly::findBoneWorldTransform(RE::VRSettings::IsLeftHandedMode() ? "RArm_Hand" : "LArm_Hand");
+    }
+
+    void MagazineVisuals::recordVanillaHold(const GunMagazine& magazine, const int ammoCount)
+    {
+        auto& rec = _recording;
+        auto* weapon = game::getWeaponNode();
+        // the hand the game's animation moves: the first-person skeleton's, not the body FRIK poses
+        auto* hand = RE::NiNodeUtils::FindNode(game::getFirstPersonSkeleton(), RE::VRSettings::IsLeftHandedMode() ? "RArm_Hand" : "LArm_Hand");
+        if (!magazine.object || magazine.key.empty() || !weapon || !hand) {
+            if (magazine.object && !hand) {
+                logger::sampleWarn(30000, "Manual reload: no hand bone in the first-person skeleton; can't record how the game's reload holds the magazine");
+            }
+            rec = {};
+            return;
+        }
+        if (rec.key != magazine.key) {
+            rec = {};
+            rec.key = magazine.key;
+        }
+
+        const auto inWeapon = common::MatrixUtils::worldToLocalTransform(weapon->world, magazine.object->world);
+        // the reload ended: the gun has more rounds than it had
+        if (rec.lastAmmo >= 0 && ammoCount > rec.lastAmmo) {
+            finishHoldRun();
+            if (rec.bestLength >= MIN_HOLD_FRAMES) {
+                g_config.saveMagHold(rec.key, rec.best);
+                logger::info("Manual reload: recorded how the game's reload holds the magazine '{}' ({} frames in the hand): at [{:.1f}, {:.1f}, {:.1f}] in the hand bone's space",
+                    rec.key,
+                    rec.bestLength,
+                    rec.best.translate.x,
+                    rec.best.translate.y,
+                    rec.best.translate.z);
+            } else {
+                logger::info("Manual reload: the game's reload of '{}' never held the magazine still in the hand (longest {} frames, closest {:.1f} units); no hold recorded",
+                    rec.key,
+                    rec.bestLength,
+                    rec.closest);
+            }
+            const auto key = rec.key;
+            rec = {};
+            rec.key = key;
+        }
+        rec.lastAmmo = ammoCount;
+
+        // the magazine in the gun, from the first frame, and while it's there
+        const auto fromRest = inWeapon.translate - rec.restInWeapon.translate;
+        const bool outOfGun = rec.hasRest && common::MatrixUtils::vec3Len(fromRest) > OUT_OF_GUN_DISTANCE;
+        if (!rec.hasRest || (!outOfGun && rec.run.empty())) {
+            rec.restInWeapon = inWeapon;
+            rec.hasRest = true;
+        }
+
+        // held: out of the gun, near the hand, and moving with it (the same in the hand's space as the frame before)
+        const auto inHand = common::MatrixUtils::worldToLocalTransform(hand->world, magazine.object->world);
+        const float distance = common::MatrixUtils::vec3Len(magazine.object->worldBound.center - hand->world.translate);
+        if (outOfGun) {
+            rec.closest = (std::min)(rec.closest, distance);
+        }
+        bool withHand = outOfGun && distance < HELD_DISTANCE;
+        if (withHand && !rec.run.empty()) {
+            const auto& last = rec.run.back();
+            float turn = 0.0f;
+            for (int i = 0; i < 3; ++i) {
+                turn += std::abs(inHand.rotate.entry[i].x - last.rotate.entry[i].x) + std::abs(inHand.rotate.entry[i].y - last.rotate.entry[i].y) +
+                        std::abs(inHand.rotate.entry[i].z - last.rotate.entry[i].z);
+            }
+            withHand = common::MatrixUtils::vec3Len(inHand.translate - last.translate) < STILL_MOVE && turn < STILL_TURN;
+            if (!withHand) {
+                finishHoldRun();
+                // this frame may start the next run
+                withHand = outOfGun && distance < HELD_DISTANCE;
+            }
+        }
+        if (withHand) {
+            rec.run.push_back(inHand);
+        } else {
+            finishHoldRun();
+        }
+    }
+
+    void MagazineVisuals::finishHoldRun()
+    {
+        auto& rec = _recording;
+        if (rec.run.size() > rec.bestLength) {
+            rec.bestLength = rec.run.size();
+            // the middle of the run, away from the grab and the let-go
+            rec.best = rec.run[rec.run.size() / 2];
+        }
+        rec.run.clear();
+    }
+
+    RE::NiTransform MagazineVisuals::inHandWorld(const std::string& key, const RE::NiTransform& offhandWand, const RE::NiTransform& inWand)
+    {
+        // as the game's own reload animation holds this magazine, in the hand FRIK draws
+        if (const auto hold = g_config.magHolds.find(key); hold != g_config.magHolds.end()) {
+            if (const auto bone = offhandBone()) {
+                return common::MatrixUtils::localToWorldTransform(*bone, hold->second);
+            }
+        }
         // the magazine's middle is at the wand's origin in inWand: moved from there to the palm
         auto world = common::MatrixUtils::localToWorldTransform(offhandWand, inWand);
         const bool leftHanded = RE::VRSettings::IsLeftHandedMode();

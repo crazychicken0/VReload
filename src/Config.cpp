@@ -81,6 +81,43 @@ namespace vreload
                 }
             }
         }
+
+        magHolds.clear();
+        if (const auto* holds = config[MAG_HOLDS_SECTION].as_table()) {
+            for (const auto& [key, value] : *holds) {
+                const auto text = value.value<std::string>();
+                float v[12];
+                if (text &&
+                    std::sscanf(text->c_str(), "%f , %f , %f , %f , %f , %f , %f , %f , %f , %f , %f , %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9], &v[10], &v[11]) ==
+                        12) {
+                    magHolds[std::string(key.str())] = common::MatrixUtils::getTransform(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], 1.0f);
+                } else {
+                    logger::warn("Config: [{}] {} is not \"x, y, z\" and a rotation's 9 numbers; skipped", MAG_HOLDS_SECTION, key.str());
+                }
+            }
+        }
+    }
+
+    void Config::saveMagHold(const std::string& magazineKey, const RE::NiTransform& hold)
+    {
+        magHolds[magazineKey] = hold;
+        const auto& r = hold.rotate.entry;
+        saveConfigValue(MAG_HOLDS_SECTION,
+            magazineKey.c_str(),
+            std::format("{:.3f}, {:.3f}, {:.3f}, {:.4f}, {:.4f}, {:.4f}, {:.4f}, {:.4f}, {:.4f}, {:.4f}, {:.4f}, {:.4f}",
+                hold.translate.x,
+                hold.translate.y,
+                hold.translate.z,
+                // column by column, the order MatrixUtils::getTransform reads them in
+                r[0].x,
+                r[1].x,
+                r[2].x,
+                r[0].y,
+                r[1].y,
+                r[2].y,
+                r[0].z,
+                r[1].z,
+                r[2].z));
     }
 
     void Config::saveMagWellOverride(const std::string& weaponKey, const RE::NiPoint3& offset)

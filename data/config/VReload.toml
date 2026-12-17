@@ -75,6 +75,11 @@ sShowSphere = "always"
 # Delete a line to go back to the guess.
 [VReload_MagWells]
 
+# How the magazine is held in the offhand, one a magazine, by its shape's name: recorded from the game's own
+# reload animation. Turn bManualReload off, reload the gun once the game's way, and the line is written here.
+# Delete a line to record it again.
+[VReload_MagHolds]
+
 [Debug]
 
 # The level of log message to output; 2 - info (basic), 1 - debug (more logs), 0 - trace (A LOT of logs)
@@ -136,4 +141,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 10
+iVersion = 11

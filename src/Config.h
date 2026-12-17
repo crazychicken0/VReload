@@ -54,6 +54,14 @@ namespace vreload
         // saves a mag well set by hand, and keeps it at once (the mod's own save is not loaded back)
         void saveMagWellOverride(const std::string& weaponKey, const RE::NiPoint3& offset);
 
+        // how each magazine is held, by its shape's name without the ":n": the magazine in the offhand's hand bone's
+        // space, taken from the game's own reload animation (MagazineVisuals records it): [VReload_MagHolds]
+        std::map<std::string, RE::NiTransform> magHolds;
+
+        static constexpr auto MAG_HOLDS_SECTION = "VReload_MagHolds";
+        // saves a magazine's hold, and keeps it at once
+        void saveMagHold(const std::string& magazineKey, const RE::NiTransform& hold);
+
     protected:
         virtual void loadConfigInternal(const toml::table& config) override;
     };

@@ -157,6 +157,11 @@ namespace vreload
         // in a menu the buttons are the menu's (grip is its back button), and the gun still counts as drawn there
         if (!managed || !game::isWeaponDrawn() || isMenuOpen()) {
             updateSuppression(false, false);
+            // the manual reload off: the game plays its own reload, whose animation shows how to hold the magazine
+            if (!g_config.manualReload && snap.hasWeapon && snap.ammoCapacity > 0 && game::isWeaponDrawn()) {
+                updateMagWellAnchor(snap);
+                _visuals.recordVanillaHold(_gunMagazine, static_cast<int>(snap.ammoCount));
+            }
             // the gun gets its magazine back to show and the hand lets go; dropped magazines still fall
             _gunMagazine = {};
             _visuals.onFrameUpdate(_gunMagazine, true, false);
@@ -449,6 +454,8 @@ namespace vreload
             if (_measuredMagazine.get() == magazine) {
                 _gunMagazine = _measured;
                 _gunMagazine.object = magazine;
+                const std::string_view shapeName = magShape->name.c_str();
+                _gunMagazine.key = std::string(shapeName.substr(0, shapeName.rfind(':')));
             }
         }
 

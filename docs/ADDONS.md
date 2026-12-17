@@ -136,6 +136,18 @@ rounds even where the game hides them on the empty gun. A gun with no entry relo
 
 A skinned magazine mesh (one bound to bones) isn't copied, and the log says so; the gun's magazine is still hidden.
 
+### How the magazine is held
+
+The copy in the offhand is held as the gun's own reload animation holds it: VReload records it from the game. Turn
+`bManualReload` off, draw the gun, and reload it once the game's way. While the animation moves the magazine with the
+first-person skeleton's offhand bone (`LArm_Hand`), VReload takes the magazine in that bone's space, and when the gun
+refills it writes a line under `[VReload_MagHolds]` in the user's `VReload.toml`, keyed by the magazine's shape name
+(without the `:n`): `"x, y, z"` and the rotation's 9 numbers, column by column. The log says
+`recorded how the game's reload holds the magazine`, or why it couldn't (the animation never held it still in the
+hand). Turn `bManualReload` back on. A modded gun with its own reload animation records the same way: put its line in
+the add-on's notes, or ship it for players to paste. A magazine with no hold is held in the palm, turned with the
+controller.
+
 ## Guns without magazines
 
 Guns that load single rounds (double-barrel shotgun, bolt-action pipe rifle, revolvers) and guns with drums or tubes

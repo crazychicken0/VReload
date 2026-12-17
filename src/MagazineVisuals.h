@@ -24,7 +24,16 @@ namespace vreload
             RE::NiAVObject* object = nullptr;
             RE::NiTransform inWeapon;
             RE::NiPoint3 centerInMagazine;
+            // its shape's name without the ":n": the key of its hold (Config::magHolds)
+            std::string key;
         };
+
+        /**
+         * While the game plays its own reload (the manual reload off): records how its animation holds the magazine, the
+         * magazine in the first-person skeleton's offhand hand bone's space while the two move together away from the
+         * gun, and saves it for the magazine when the reload ends (the gun refilled). Every frame the gun is drawn.
+         */
+        void recordVanillaHold(const GunMagazine& magazine, int ammoCount);
 
         /**
          * Every frame: hides the gun's magazine unless it is in the gun, shows the one in hand, moves the dropped ones.
@@ -72,9 +81,26 @@ namespace vreload
         // mesh hung outside it, under the wands or the world's root, isn't drawn); placed in world space each frame
         static RE::NiNode* copiesParent();
 
-        // where the magazine in hand is: turned with the offhand wand (inWand, in its space), its middle in the palm of
-        // the hand FRIK draws, which isn't where the wand is
-        static RE::NiTransform inHandWorld(const RE::NiTransform& offhandWand, const RE::NiTransform& inWand);
+        // where the magazine in hand is: as the game's reload holds it (its recorded hold) in the hand FRIK draws; else
+        // turned with the offhand wand (inWand, in its space), its middle in the palm
+        static RE::NiTransform inHandWorld(const std::string& key, const RE::NiTransform& offhandWand, const RE::NiTransform& inWand);
+
+        // the offhand's hand bone, as the body FRIK draws has it (the flattened bone tree)
+        static std::optional<RE::NiTransform> offhandBone();
+
+        // what the hold recorder knows of the reload playing
+        struct HoldRecording
+        {
+            std::string key;
+            RE::NiTransform restInWeapon; // the magazine in the gun, in the weapon's space
+            bool hasRest = false;
+            int lastAmmo = -1;
+            std::vector<RE::NiTransform> run; // the frames, in a row, the magazine has moved with the hand
+            RE::NiTransform best;
+            std::size_t bestLength = 0;
+            float closest = 1e9f; // the closest the magazine came to the hand, for the log
+        };
+        void finishHoldRun();
 
         // places a copy under copiesParent() at a world transform
         static void place(RE::NiAVObject* object, RE::NiNode* parent, const RE::NiTransform& world);
@@ -87,5 +113,7 @@ namespace vreload
         RE::NiTransform _inHandLocal;
         std::vector<Dropped> _dropped;
         std::chrono::steady_clock::time_point _lastFrame;
+        std::string _inHandKey;
+        HoldRecording _recording;
     };
 }
