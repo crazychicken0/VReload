@@ -246,7 +246,8 @@ far its gun parts are from the recording's (units, plus degrees / 10); `from`/`t
 In game, with a magazine VReload shows (above): the copy in the offhand sits in the hand FRIK draws as `inWrist` has
 it; carried within 4 units of the slide's line it locks onto it, slides along it as the controller pushes and pulls
 (the hand drawn on the magazine), and seats only at the end of the line; pulled 8 units off it, or out past its open
-end, it is free again, and letting go of grip on the line drops it. The eject slides the magazine out along the same
+end, it is free again, and letting go of grip on the line drops it. The mag well zone is shown where the controller
+is as the slide starts, not at the mesh table's open end or a well set by hand. The eject slides the magazine out along the same
 line before it falls. The hand is placed only with FRIK's API v2.3 or later, and only for a right-handed player (the
 hold is the left hand's); without a hold the mag well zone seats the magazine, as before.
 

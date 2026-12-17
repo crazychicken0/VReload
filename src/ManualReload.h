@@ -131,6 +131,8 @@ namespace vreload
         // the magazine in hand's slide into the gun, while it is carried to a gun that has one
         std::optional<MagazineSlide> _slide;
         bool _twoHandedBlocked = false;
+        // the offhand controller in the space of the wrist FRIK draws, while it draws the hand at the controller
+        std::optional<RE::NiPoint3> _wandInWrist;
 
     public:
         // the pouch zone's middle in world space this frame, while the manual reload runs a gun

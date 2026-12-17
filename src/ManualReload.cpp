@@ -517,7 +517,10 @@ namespace vreload
         magInWeapon.translate += RE::NiPoint3(along[0], along[1], along[2]);
         _visuals.setSlide(common::MatrixUtils::localToWorldTransform(weapon->world, magInWeapon));
         if (const auto& inWrist = _visuals.objectInWrist()) {
-            const auto wristFromMagazine = common::MatrixUtils::worldToLocalTransform(*inWrist, RE::NiTransform());
+            // the inverse of the hold (CommonLibF4's NiTransform starts with a zero rotation: made the identity first)
+            RE::NiTransform identity;
+            identity.MakeIdentity();
+            const auto wristFromMagazine = common::MatrixUtils::worldToLocalTransform(*inWrist, identity);
             HandPlacement::place(common::MatrixUtils::localToWorldTransform(magInWeapon, wristFromMagazine));
         }
         return result;
@@ -742,6 +745,30 @@ namespace vreload
                 logger::warn("Manual reload: '{}' has no magazine node; the mag well is a guess under the weapon. Its nodes:", snap.weaponName);
                 logWeaponNodes(weapon);
             }
+        }
+
+        // a magazine that slides in seats only along its slide: the zone is where the hand is as the slide starts (the
+        // magazine at the line's open end, held as the animation holds it), whatever the mesh table or a well set by hand
+        // says; the magazine's middle there without the hold's bone
+        if (const auto* hold = magazineHoldFor(snap)) {
+            auto atOpen = _gunMagazine.inWeapon;
+            atOpen.translate += hold->slideOut * hold->slideLength;
+            auto point = common::MatrixUtils::localToWorldPoint(atOpen, _gunMagazine.centerInMagazine);
+            if (const auto inBone = MagazineVisuals::inMagazineBone(weapon, _gunMagazine)) {
+                RE::NiTransform identity;
+                identity.MakeIdentity();
+                const auto objectInWrist = common::MatrixUtils::localToWorldTransform(hold->inWrist, *inBone);
+                const auto wrist = common::MatrixUtils::localToWorldTransform(atOpen, common::MatrixUtils::worldToLocalTransform(objectInWrist, identity));
+                // the controller, not the wrist FRIK draws a few units from it: as the controller is in the drawn wrist's
+                // space while FRIK draws the hand at it
+                const auto* wand = game::getOffhandWandNode();
+                const auto drawnWrist = game::Skelly::findBoneWorldTransform("LArm_Hand");
+                if (wand && drawnWrist && !HandPlacement::isPlacing()) {
+                    _wandInWrist = common::MatrixUtils::worldToLocalPoint(*drawnWrist, wand->world.translate);
+                }
+                point = _wandInWrist ? common::MatrixUtils::localToWorldPoint(wrist, *_wandInWrist) : wrist.translate;
+            }
+            magWellPoint = common::MatrixUtils::localToWorldPoint(weapon->world, point);
         }
 
         if (!_magWellAnchor) {

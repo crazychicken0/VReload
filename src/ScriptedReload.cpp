@@ -189,8 +189,9 @@ namespace vreload
         case Kind::Move:
             if (_flicked) {
                 _progress = (std::min)(1.0f, _progress + std::chrono::duration<float>(_frameTime).count() / FLICK_PLAY);
-            } else if (step.opens) {
-                // the latch let go (the reload button): the barrels or the cylinder fall open by themselves
+            } else if (step.opens || (!step.closes && _step + 1 < script.steps.size() && script.steps[_step + 1].opens)) {
+                // the latch let go (the reload button): the barrels or the cylinder fall open by themselves, as does the
+                // latch's own move before them (the pipe revolver's, behind the cylinder, in the gun hand's reach)
                 _progress = (std::min)(1.0f, _progress + std::chrono::duration<float>(_frameTime).count() / (std::max)(SHORTEST_PLAY, step.t1 - step.t0));
             } else {
                 updateMove(step, weapon);

@@ -79,6 +79,10 @@ namespace vreload
 
         static void detach(RE::NiAVObject* object);
 
+        // the magazine object in the gun's WeaponMagazine bone's space, the bone the reload animation moves; none
+        // without the bone
+        static std::optional<RE::NiTransform> inMagazineBone(RE::NiNode* weapon, const GunMagazine& magazine);
+
         // whether the object is the one hidden this frame
         [[nodiscard]] bool isHidden(const RE::NiAVObject* object) const
         {
@@ -106,10 +110,6 @@ namespace vreload
         void showInHand(const GunMagazine& magazine);
         void removeInHand();
         void drop(RE::NiAVObject* source, const RE::NiTransform& world, const RE::NiPoint3& slideOut = {});
-
-        // the magazine object in the gun's WeaponMagazine bone's space, the bone the reload animation moves; none
-        // without the bone
-        static std::optional<RE::NiTransform> inMagazineBone(RE::NiNode* weapon, const GunMagazine& magazine);
         void updateDropped(float dt);
 
         // where the magazine in hand is: as the game's reload holds it (its recorded hold) in the hand FRIK draws; else

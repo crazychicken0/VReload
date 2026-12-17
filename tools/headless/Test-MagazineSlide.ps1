@@ -111,6 +111,9 @@ try {
     }
     $s = Get-VReloadState
     Write-Host ("At the open end: on the slide {0}, {1:N1} of {2:N1} out; hand placed {3}" -f $s.magazineSlide.on, $s.magazineSlide.along, $s.magazineSlide.length, $s.handPlacement.placing)
+    # the mag well zone marks where the hand is as the slide starts
+    $wellMiss = Get-Length (Get-Sub $script:wand $s.magWellWorld)
+    Write-Host ("The controller is {0:N1} from the mag well zone's middle" -f $wellMiss)
     $locked = [bool]$s.magazineSlide.on
     $placed = [bool]$s.handPlacement.placing -or -not $s.handPlacement.frik
 

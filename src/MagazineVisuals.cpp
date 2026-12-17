@@ -139,7 +139,9 @@ namespace vreload
             return std::nullopt;
         }
         // under the bone: its locals up to it, which hold while the engine leaves a hidden magazine's world stale
+        // CommonLibF4's NiTransform starts with a zero rotation, not the identity
         RE::NiTransform inBone;
+        inBone.MakeIdentity();
         for (const RE::NiAVObject* up = magazine.object; up; up = up->parent) {
             if (up == bone) {
                 return inBone;
