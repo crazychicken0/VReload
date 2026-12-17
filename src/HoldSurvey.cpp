@@ -60,19 +60,18 @@ namespace vreload
         auto* player = RE::PlayerCharacter::GetSingleton();
 
         switch (_step) {
-        case Step::Equip:
-            {
-                const auto* ammo = gun->weaponData.ammo;
-                game::console::executeCommand(std::format("player.additem {:08X} 1 1", gun->GetFormID()));
-                if (ammo) {
-                    game::console::executeCommand(std::format("player.additem {:08X} {} 1", ammo->GetFormID(), gun->weaponData.ammoCapacity * 2u + 10u));
-                }
-                game::console::executeCommand(std::format("player.equipitem {:08X}", gun->GetFormID()));
-                _given = true;
-                _drawAsked = false;
-                go(Step::WaitEquipped);
-                break;
+        case Step::Equip: {
+            const auto* ammo = gun->weaponData.ammo;
+            game::console::executeCommand(std::format("player.additem {:08X} 1 1", gun->GetFormID()));
+            if (ammo) {
+                game::console::executeCommand(std::format("player.additem {:08X} {} 1", ammo->GetFormID(), gun->weaponData.ammoCapacity * 2u + 10u));
             }
+            game::console::executeCommand(std::format("player.equipitem {:08X}", gun->GetFormID()));
+            _given = true;
+            _drawAsked = false;
+            go(Step::WaitEquipped);
+            break;
+        }
         case Step::WaitEquipped:
             if (snap.weaponFormId == gun->GetFormID() && game::isWeaponDrawn()) {
                 go(Step::Settle);

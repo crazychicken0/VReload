@@ -39,6 +39,7 @@ namespace vreload
         {
             return _gunMagazineKey;
         }
+
         void reset();
 
         // before a load, while the old world is still there: takes the magazines VReload made out of it
