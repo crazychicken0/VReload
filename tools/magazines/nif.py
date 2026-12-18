@@ -121,7 +121,7 @@ def walk(blocks, idx, xf, out, depth=0):
     b = blocks[idx]
     m = np.eye(4)
     if "t" in b:
-        m[:3, :3] = b["r"].T * b["s"]  # NIF rotation is row-major, applied as v * R
+        m[:3, :3] = b["r"] * b["s"]  # row-major, applied as R * v (checked in game: the laser rifle's latch, turned 30 degrees)
         m[:3, 3] = b["t"]
     world = xf @ m
     out.append((depth, idx, b, world))

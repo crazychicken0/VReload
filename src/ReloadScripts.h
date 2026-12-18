@@ -34,6 +34,7 @@ namespace vreload
             std::vector<Sound> sounds;
             bool closes = false; // brings its part back to rest: a flick of the gun does it too
             bool opens = false; // opens onto the loading (a break action's barrels, a cylinder): falls open by itself, its rounds thrown out
+            bool springs = false; // a spring closes it (a slide, a charging handle): let go, it goes home by itself
             // a crank (degrees > 0): the part turns this far about the axis through the pivot (weapon space), and the
             // hand winds it, followed by the angle it goes round
             float degrees = 0.0f;

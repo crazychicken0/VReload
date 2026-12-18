@@ -22,6 +22,11 @@ namespace vreload
      * the part itself is hidden and a copy of it is posed against the weapon (the engine's own animation would move the
      * part back each frame), so a part the step's driver moves with (a cover opening as the cell comes out) moves too.
      *
+     * - A step a spring does (a slide, a charging handle forward) is done by letting the part go; a slide locked back is
+     *   pulled back first, which frees it.
+     *
+     * The part to take glows, and once it's held an arrow shows the way it goes (ReloadHints, bShowHints).
+     *
      * Steps after the insert are skipped when the gun had rounds left (a round is still in the chamber). Game thread
      * only.
      */
@@ -50,7 +55,7 @@ namespace vreload
          */
         bool startCycling(const AmmoSnapshot& snap, const ReloadScript& script);
 
-        // whether the script's bolt is worked after each shot: it has WeaponBolt moves
+        // whether the script's bolt is worked after each shot: it has WeaponBolt moves, and it isn't a revolver's cylinder
         [[nodiscard]] static bool hasBoltCycle(const ReloadScript& script);
 
         // every frame the gun is drawn and the manual reload runs it
@@ -88,6 +93,8 @@ namespace vreload
             bool closes = false;
             // the bolt worked after a shot, not a reload
             bool cycling = false;
+            // a slide pulled back: the hand lets it go now
+            bool letGo = false;
             // an empty pistol's slide shown locked back (showBoltLockedBack)
             bool boltLockedBack = false;
             // in world space: where the hand should go now (the part to take, the path's end, the port), and the palm
@@ -124,7 +131,11 @@ namespace vreload
         void finishStep(const AmmoSnapshot& snap, const ReloadScript& script);
         void finish(const AmmoSnapshot& snap, const ReloadScript& script, std::string_view why);
         void poseParts(const ReloadScript& script, float t);
-        void updateMove(const ReloadScript::Step& step, const RE::NiNode* weapon);
+        void showHints(const ReloadScript& script, const RE::NiNode* weapon);
+        // a spring closes the step's part, and nothing opened it: it's locked back, and pulling it back frees it
+        [[nodiscard]] bool isLockedBack(const ReloadScript& script) const;
+        [[nodiscard]] bool playsByItself(const ReloadScript& script) const;
+        void updateMove(const ReloadScript& script, const ReloadScript::Step& step, const RE::NiNode* weapon);
         void updateInsert(const ReloadScript::Step& step, const RE::NiNode* weapon, const ReloadScript& script);
         // the step's sounds it has reached (progress), each once; started: the part has begun to move
         void playSounds(const ReloadScript::Step& step, float progress, bool started);
@@ -156,8 +167,10 @@ namespace vreload
         bool _boltLockedBack = false;
         // the first step of a charge after a magazine (startChambering): worked by hand, never by a flick
         std::optional<std::size_t> _chamberStep;
-        // the palm from the part when it was taken, for a move that goes by how far the hand moves
-        RE::NiPoint3 _grabOffset;
+        // the palm from the part when it was taken (or its next step began): the part goes by how far the hand moves
+        std::optional<RE::NiPoint3> _grabOffset;
+        // a slide locked back was pulled: let go, it springs forward
+        bool _pulled = false;
         // the rounds a break action or a cylinder threw out when it opened: hidden in its copy until the new ones are in
         std::vector<RE::NiPointer<RE::NiAVObject>> _spent;
         // a crank: the hand's last arm from the pivot (flattened on the axis) and the angle wound so far

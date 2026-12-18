@@ -62,6 +62,7 @@ namespace vreload
         void go(Step step);
         void lendAmmo(const RE::TESAmmo* ammo, std::uint32_t capacity);
         void takeBack();
+        [[nodiscard]] bool isReturned() const;
         void checkReturned() const;
         void saveNumber() const;
         void blockSaving(bool block);
@@ -78,6 +79,7 @@ namespace vreload
         const RE::TESObjectWEAP* _gun = nullptr;
         std::uint32_t _gunsBefore = 0;
         std::vector<Lent> _lent;
+        int _returnTries = 0;
         // why the test ends once the last gun's return is checked; empty to go on to the next gun
         std::string _ending;
     };

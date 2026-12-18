@@ -138,6 +138,14 @@
         {
           "type": "switcher",
           "valueType": "bool",
+          "text": "Show what to do next",
+          "help": "While reloading, the part to take glows, and once you hold it an arrow shows which way it goes.",
+          "default": true,
+          "storage": { "path": ["VReload", "bShowHints"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
           "text": "Load the newest save at the main menu",
           "help": "For automated tests with no one at the game: once each time the game starts, the newest save loads from the main menu. Leave it off to play.",
           "default": false,

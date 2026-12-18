@@ -27,6 +27,7 @@ namespace vreload
         virtual void onFrameUpdate() override;
 
     private:
+        void updateFrame();
         void autoLoadLastSave();
         bool _autoLoadDone = false;
         std::chrono::steady_clock::time_point _mainMenuSince;

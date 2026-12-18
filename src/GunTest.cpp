@@ -19,8 +19,11 @@ namespace
     // a fusion core is a whole magazine: the gun's capacity counts its charge, not cores
     constexpr std::uint32_t FUSION_CORE = 0x75FE4;
 
-    // playable in the game's data, but not guns anyone holds (artillery)
-    constexpr std::array<std::string_view, 2> NOT_HELD{ "Mortar", "Nuke" };
+    // the inventory didn't always take a removal: asked again this many times
+    constexpr int RETURN_TRIES = 6;
+
+    // playable in the game's data, but not guns anyone holds: artillery, and the bare frame of the pipe guns
+    constexpr std::array<std::string_view, 3> NOT_HELD{ "Mortar", "Nuke", "Handmade Gun" };
 
     std::string nameOf(const RE::TESObjectWEAP* gun)
     {
@@ -106,6 +109,7 @@ namespace vreload
                 return;
             }
             saveNumber();
+            _returnTries = 1;
             takeBack();
             go(Step::CheckReturned);
             return;
@@ -113,6 +117,12 @@ namespace vreload
 
         if (_step == Step::CheckReturned) {
             if (secondsInStep() > RETURN_TIME) {
+                if (!isReturned() && _returnTries < RETURN_TRIES) {
+                    ++_returnTries;
+                    takeBack();
+                    go(Step::CheckReturned);
+                    return;
+                }
                 checkReturned();
                 _gun = nullptr;
                 _lent.clear();
@@ -233,16 +243,21 @@ namespace vreload
         }
     }
 
+    bool GunTest::isReturned() const
+    {
+        return carried(_gun) == _gunsBefore && std::ranges::all_of(_lent, [](const Lent& lent) {
+            return carried(lent.ammo) == lent.before;
+        });
+    }
+
     void GunTest::checkReturned() const
     {
-        bool same = carried(_gun) == _gunsBefore;
         std::string counts = std::format("gun {} -> {}", _gunsBefore, carried(_gun));
         for (const auto& lent : _lent) {
-            same = same && carried(lent.ammo) == lent.before;
             counts += std::format(", {} {} -> {}", RE::TESFullName::GetFullName(*lent.ammo), lent.before, carried(lent.ammo));
         }
-        if (same) {
-            logger::info("Gun test: '{}' returned, the inventory as it was ({})", nameOf(_gun), counts);
+        if (isReturned()) {
+            logger::info("Gun test: '{}' returned, the inventory as it was ({}){}", nameOf(_gun), counts, _returnTries > 1 ? std::format(", asked {} times", _returnTries) : "");
         } else {
             logger::warn("Gun test: '{}' returned, but the inventory isn't as it was ({})", nameOf(_gun), counts);
         }

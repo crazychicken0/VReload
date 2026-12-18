@@ -76,6 +76,9 @@ namespace vreload
         // how fast the gun has to turn, degrees a second, for a flick to close it (a break action's barrels, a cylinder)
         float flickSpeed = 400.0f;
 
+        // the part the hand works next glows, and once it's held an arrow shows which way it goes (ReloadHints)
+        bool showHints = true;
+
         // a test run with no one at the game: load the newest save from the main menu, once a run (VReload::autoLoadLastSave)
         bool autoLoadLastSave = false;
 

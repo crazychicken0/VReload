@@ -53,6 +53,12 @@ namespace vreload
         // the rounds of the equipped ammo the player carries, the loaded ones included
         [[nodiscard]] static std::uint32_t carriedAmmo();
 
+        // the rounds a reload loads: the magazine, or what's carried if that's less; one fusion core is a whole magazine
+        [[nodiscard]] static std::uint32_t loadableAmmo(const AmmoSnapshot& snap);
+
+        // the weapon in hand takes fusion cores, whose charge its count is
+        [[nodiscard]] static bool usesFusionCore();
+
         [[nodiscard]] std::uint32_t vetoCount() const
         {
             return _vetoCount;

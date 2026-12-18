@@ -111,6 +111,20 @@ if (-not $Ammo) {
         if ($name) { $Ammo = Find-AmmoForm $name } else { Start-Sleep -Seconds 1 }
     }
     if (-not $Ammo) {
+        # a gun whose ammo the player has none of shows no name: the script's ammo, every form of that name (the flamers'
+        # fuels share one), and the gun equipped again
+        $script = Get-ChildItem (Join-Path $PSScriptRoot "..\..\data\mod\F4SE\Plugins\VReload\Reloads\$Gun*.json") | Select-Object -First 1
+        $name = if ($script) { ([IO.File]::ReadAllText($script.FullName) | ConvertFrom-Json).ammo }
+        foreach ($line in $(if ($name) { (Invoke-Devbench 'console' @{ command = "help `"$name`" 4 AMMO" }).lines })) {
+            if ($line -match "^AMMO:\s+\(([0-9A-Fa-f]{8})\)\s+'(.*)'$" -and $Matches[2] -eq $name) {
+                $Ammo = $Matches[1]
+                Send-Console "player.additem $Ammo 200"
+            }
+        }
+        Send-Console "player.equipitem $Gun"
+        Start-Sleep -Seconds 2
+    }
+    if (-not $Ammo) {
         throw "No ammo form found named '$((Get-VReloadState).weapon.ammo)'."
     }
 }
@@ -158,6 +172,11 @@ function Complete-Steps([int]$Seconds)
             Start-Sleep -Milliseconds 1200
             Invoke-Devbench 'input' @{ action = 'pose'; owner = $owner; hands = @{ primary = @{ node = 'hmdNode'; front = 40; pitch = 0 } } } | Out-Null
             Start-Sleep -Milliseconds 1200
+            continue
+        }
+        # a slide pulled back: let go, and its spring does the rest
+        if ($s.letGo) {
+            Set-LeftGrip $false
             continue
         }
         # the wand goes where the palm should be: the palm sits a little off the wand, so move by the palm's miss
@@ -257,6 +276,8 @@ if ($DryMagazine) {
 }
 
 $lastStep = Complete-Steps $TimeoutSeconds
+# the state is a frame behind the reload's end
+Start-Sleep -Milliseconds 300
 
 $state = Get-VReloadState
 Write-Host ("Reload {0}; loaded {1}/{2}" -f ($(if ($state.scriptedReload.running) { 'still running (timed out)' } else { 'ended' })), $state.weapon.loaded, $state.weapon.capacity)

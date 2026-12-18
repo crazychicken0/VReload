@@ -194,6 +194,17 @@ When that move only closes the bolt (`"closes": true`, a pistol's slide), the sl
 shot until it's worked, as the script's `WeaponBolt` part is at the move's `t0`. A gun whose bolt rests forward when
 it's empty (a rifle, a submachine gun) needs the move that pulls it back first, then the one that closes it.
 
+A closing move with `"springs": true` (a slide, a charging handle) is done by letting the part go: its spring takes it
+home. With no `WeaponBolt` move before it, the slide is locked back, and the hand pulls it back a little first to free it.
+
+Mark what drops out by itself as an `eject` and what comes from the pouch as an `insert`, not as moves: a move is
+something the hand takes hold of. `build_reloads.py` tells them apart by the part's name (`WeaponMagazine`); the vanilla
+guns it can't tell right are set by recipes in `tools/reload-anims/tune_reloads.py`, run after it, which is the place to
+look for an example (a latch that only turns, a cell under another name, parts of another receiver to leave out).
+
+While a move waits, its part's mesh glows, with a ring at the part's `point`, and once it's held an arrow follows the
+step's `path` (`bShowHints`): in the game, the ring off the part means its `point` is wrong.
+
 A **bolt action** (a gun whose shot sends the player's animation graph `boltChargeStart`: the Hunting Rifle, the pipe
 bolt-action) has its bolt worked after every shot: each of its script's `WeaponBolt` moves in order, its other steps
 skipped, while the trigger is held back from the game; the gun keeps its rounds. The last round fired leaves it to the

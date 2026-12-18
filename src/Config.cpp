@@ -62,6 +62,7 @@ namespace vreload
 
         manualReload = config[DEFAULT_SECTION]["bManualReload"].value_or(true);
         recordHoldsForAllGuns = config[DEFAULT_SECTION]["bRecordHoldsForAllGuns"].value_or(false);
+        showHints = config[DEFAULT_SECTION]["bShowHints"].value_or(true);
         testAllGuns = config[DEFAULT_SECTION]["bTestAllGuns"].value_or(false);
         testGunNumber = config[DEFAULT_SECTION]["iTestGunNumber"].value_or(1);
         nextTestGunBinding = getInputBindingValue(config, DEFAULT_SECTION, "kNextTestGunBinding", DEFAULT_NEXT_TEST_GUN_BINDING);

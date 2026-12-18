@@ -188,6 +188,25 @@ namespace vreload
         }
     }
 
+    bool ReloadSpike::usesFusionCore()
+    {
+        constexpr std::uint32_t FUSION_CORE = 0x75FE4;
+        const auto* player = game::getPlayer();
+        const auto* process = player ? player->currentProcess : nullptr;
+        const auto* middleHigh = process ? process->middleHigh : nullptr;
+        if (!middleHigh || middleHigh->equippedItems.empty()) {
+            return false;
+        }
+        const auto* data = static_cast<const RE::EquippedWeaponData*>(middleHigh->equippedItems[0].data.get());
+        return data && data->ammo && data->ammo->GetFormID() == FUSION_CORE;
+    }
+
+    std::uint32_t ReloadSpike::loadableAmmo(const AmmoSnapshot& snap)
+    {
+        const auto carried = carriedAmmo();
+        return usesFusionCore() && carried > 0 ? snap.ammoCapacity : (std::min)(snap.ammoCapacity, carried);
+    }
+
     std::uint32_t ReloadSpike::carriedAmmo()
     {
         const auto* player = game::getPlayer();

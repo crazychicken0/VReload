@@ -643,7 +643,7 @@ namespace vreload
                 return;
             }
         }
-        const auto fill = (std::min)(snap.ammoCapacity, ReloadSpike::carriedAmmo());
+        const auto fill = ReloadSpike::loadableAmmo(snap);
         ReloadSpike::setLoadedAmmo(snap, fill, "magazine seated");
         input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Success);
         input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);

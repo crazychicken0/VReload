@@ -1,7 +1,9 @@
 #include "CrankCharge.h"
 
+#include "Config.h"
 #include "HandPlacement.h"
 #include "MagazineVisuals.h"
+#include "ReloadHints.h"
 #include "ReloadSpike.h"
 #include "ScriptedReload.h"
 #include "core/common/MatrixUtils.h"
@@ -183,6 +185,19 @@ namespace vreload
         _status.pivotWorld = { pivot.x, pivot.y, pivot.z };
         _status.axisWorld = { axisEnd.x - pivot.x, axisEnd.y - pivot.y, axisEnd.z - pivot.z };
         _status.handleWorld = { handle.x, handle.y, handle.z };
+        // wound either way: the arrow goes the way it's being wound
+        if (g_config.showHints && snap.ammoCount < snap.ammoCapacity) {
+            if (_grabbed) {
+                std::vector<RE::NiPoint3> way;
+                for (int i = 0; i <= 10; ++i) {
+                    const float ahead = _angle + 11.0f * static_cast<float>(i) * (_direction < 0 ? -1.0f : 1.0f);
+                    way.push_back(common::MatrixUtils::localToWorldPoint(weapon->world, crank.pivot + apply(rotationAbout(crank.axis, ahead), crank.handle - crank.pivot)));
+                }
+                ReloadHints::showArrow(std::move(way));
+            } else if (_status.atHandle || snap.ammoCount == 0) {
+                ReloadHints::showPart(_copy ? _copy.get() : RE::NiNodeUtils::FindNode(weapon, crank.driver), handle);
+            }
+        }
         if (palm) {
             const auto world = common::MatrixUtils::localToWorldPoint(weapon->world, *palm);
             _status.palmWorld = { world.x, world.y, world.z };

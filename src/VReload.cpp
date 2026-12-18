@@ -4,6 +4,7 @@
 
 #include "MagazineAddons.h"
 #include "ReloadAnimBlock.h"
+#include "ReloadHints.h"
 #include "ReloadRecorder.h"
 #include "ReloadScripts.h"
 
@@ -113,6 +114,7 @@ namespace vreload
                             { "wantsPouch", state.scripted.wantsPouch },
                             { "closes", state.scripted.closes },
                             { "cycling", state.scripted.cycling },
+                            { "letGo", state.scripted.letGo },
                             { "boltLockedBack", state.scripted.boltLockedBack },
                             { "targetWorld", state.scripted.targetWorld },
                             { "palmWorld", state.scripted.palmWorld } } },
@@ -231,6 +233,13 @@ namespace vreload
      * Every frame, from the game's main loop.
      */
     void VReload::onFrameUpdate()
+    {
+        updateFrame();
+        // what this frame had to show, and nothing on one that stopped early
+        ReloadHints::publish();
+    }
+
+    void VReload::updateFrame()
     {
         // a test run with no one at the game: the newest save loads from the main menu
         autoLoadLastSave();
