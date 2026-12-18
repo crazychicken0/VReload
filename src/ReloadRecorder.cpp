@@ -161,6 +161,20 @@ namespace vreload
         return std::filesystem::path(config::myGamesPath()) / "F4SE" / "VReload" / "ReloadAnims" / std::format("{:08X}_{}.ndjson", gun->GetFormID(), name);
     }
 
+    std::string ReloadRecorder::pluginOf(const RE::TESObjectWEAP* gun)
+    {
+        auto* handler = RE::TESDataHandler::GetSingleton();
+        if (!gun || !handler) {
+            return {};
+        }
+        for (const auto* file : handler->files) {
+            if (file && file->compileIndex == gun->GetFormID() >> 24) {
+                return file->filename;
+            }
+        }
+        return {};
+    }
+
     void ReloadRecorder::begin(const RE::TESObjectWEAP* gun, const std::string_view magazineKey)
     {
         end("restarted");
@@ -187,9 +201,10 @@ namespace vreload
         _collecting = true;
 
         const auto* ammo = gun->weaponData.ammo;
-        _file << std::format(R"({{"gun":"{}","formId":"{:08X}","ammo":"{}","capacity":{},"magazine":"{}","tree":[)",
+        _file << std::format(R"({{"gun":"{}","formId":"{:08X}","plugin":"{}","ammo":"{}","capacity":{},"magazine":"{}","tree":[)",
             escape(RE::TESFullName::GetFullName(*gun)),
             gun->GetFormID(),
+            escape(pluginOf(gun)),
             ammo ? escape(RE::TESFullName::GetFullName(*ammo)) : "",
             gun->weaponData.ammoCapacity,
             escape(magazineKey));

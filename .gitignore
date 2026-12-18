@@ -28,3 +28,6 @@ __pycache__/
 *.dll
 *.pdb
 *.log
+
+# add-ons made with tools/reload-anims (docs/ADDONS.md)
+/addons/

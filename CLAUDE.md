@@ -71,8 +71,9 @@ TODO: add a row for each component as the mod grows.
 
 ### Add-ons for modded guns
 
-[docs/ADDONS.md](docs/ADDONS.md) tells other agents how to make an add-on for a modded gun (today: its magazines'
-open ends, in `Data\F4SE\Plugins\VReload\Magazines\*.toml`), with [tools/magazines/](tools/magazines/) to measure
+[docs/ADDONS.md](docs/ADDONS.md) tells other agents how to make an add-on for a modded gun (its magazines'
+open ends, in `Data\F4SE\Plugins\VReload\Magazines\*.toml`, and its reload step by step, in `Reloads\<mod>\*.json`, found by plugin
+and form ID), with [tools/magazines/](tools/magazines/) to measure
 meshes. **Keep it current:** a feature that reads per-gun data (a visible magazine, sliding it in, chambering,
 per-round loading) adds its format and how to measure it there, in the same change.
 

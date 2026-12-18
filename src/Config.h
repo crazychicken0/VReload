@@ -59,6 +59,8 @@ namespace vreload
 
         // record how the game's reload holds the magazine of every gun, unattended (HoldSurvey); turned off when done
         bool recordHoldsForAllGuns = false;
+        // only this plugin's guns, when it names one
+        std::string recordHoldsPlugin;
 
         // try every gun at the player's own pace, each lent with ammo and taken back (GunTest); the gun it's at, from 1
         bool testAllGuns = false;

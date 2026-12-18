@@ -8,6 +8,21 @@ closes. Every path and time still comes from the recorded animation (the script'
 Run it after build_reloads.py (and before hand_holds.py and bolt_handles.py); running it again changes nothing. The
 archive (FO4VR's "Fallout4 - Meshes.ba2") is read for the laser guns' latch, whose handle is measured from its mesh.
 
+For a mod's gun, the recipe is a file of its own, and the script is the one build_reloads.py wrote:
+
+    python tools/reload-anims/tune_reloads.py --recipe <recipe.json> <script.json> [--print]
+
+    { "steps": [ { "kind": "move", "part": "WeaponBolt", "t0": 0.95, "t1": 1.08 },
+                 { "kind": "eject", "part": "WeaponMagazine", "t0": 1.05, "t1": 1.58 },
+                 { "kind": "insert", "part": "WeaponMagazine", "t0": 1.59, "t1": 2.33 },
+                 { "kind": "move", "part": "WeaponBolt", "t0": 2.70, "t1": 2.81, "closes": true } ],
+      "points": { "WeaponBolt": [1.2, 0.0, 2.9] },      the spot to take a part by, in its own space (optional)
+      "drop": ["WeaponExtra1"],                         parts to leave alone (optional)
+      "hide": { "WeaponMagazineChild1": [1.4, 9.0] } }  a part not shown from one time to another (optional)
+
+part_motion.py shows what moves when, to take the times from. An insert with "load": true and no part is loose rounds,
+put in at "at": [x, y, z], in the weapon's space.
+
 A recipe's steps:
     move(part, t0, t1)      the hand takes the part and moves it; closes=True: back to rest (a flick does it too);
                             opens=True: falls open by itself; springs=True: let go, a spring takes it to the path's end
@@ -145,14 +160,17 @@ def tune(script, recipe, archive):
     if "latch" in recipe:
         name, mesh, shape = recipe["latch"]
         script["parts"][name]["point"] = latch_point(script["parts"][name], mesh, shape, archive)
+    for name, point in recipe.get("points", {}).items():
+        script["parts"][name]["point"] = [float(v) for v in point]
     for name, (a, b) in recipe.get("hide", {}).items():
         for key in script["parts"][name]["keys"]:
             if a <= key[0] <= b:
                 key[13] = True
     steps = []
     for s in recipe["steps"]:
-        made = {"kind": s["kind"], "driver": s["driver"], "t0": s["t0"], "t1": s["t1"], "path": path_of(script["parts"][s["driver"]], s["t0"], s["t1"])}
-        made.update({k: v for k, v in s.items() if k not in made})
+        path = [s["at"]] if s.get("load") else path_of(script["parts"][s["driver"]], s["t0"], s["t1"])
+        made = {"kind": s["kind"], "driver": s["driver"], "t0": s["t0"], "t1": s["t1"], "path": path}
+        made.update({k: v for k, v in s.items() if k not in made and k != "at"})
         steps.append(made)
     # each sound with the step it's the sound of, by its name, where the animation plays it; else in the nearest step
     fits = {"MagOut": lambda s: s["kind"] == "eject", "MagIn": lambda s: s["kind"] == "insert",
@@ -172,7 +190,40 @@ def tune(script, recipe, archive):
     script["steps"] = steps
 
 
+def show(name, script):
+    print(name)
+    for s in script["steps"]:
+        length = sum(math.dist(a, b) for a, b in zip(s["path"], s["path"][1:]))
+        flags = " ".join(f for f in ("closes", "opens", "springs", "load") if s.get(f))
+        heard = ", ".join(f"{x['at']}={x['sound']}" for x in s.get("sounds", []))
+        print(f"   {s['kind']} {s['driver']} {s['t0']}-{s['t1']} length {length:.1f} {s['path'][0]} -> {s['path'][-1]} {flags} {heard}")
+
+
+def tune_file(recipe_path, script_path, only_show):
+    with open(recipe_path, encoding="utf-8") as fh:
+        recipe = json.load(fh)
+    with open(script_path, encoding="utf-8") as fh:
+        script = json.load(fh)
+    for s in recipe["steps"]:
+        s["driver"] = s.pop("part", "")
+        if s["driver"] and s["driver"] not in script["parts"]:
+            raise SystemExit(f"the recipe moves '{s['driver']}', but the parts that move are {', '.join(script['parts'])}")
+        if not s["driver"] and not (s.get("load") and "at" in s):
+            raise SystemExit("a step needs a part, or \"load\": true and \"at\": [x, y, z]")
+    tune(script, recipe, None)
+    show(script_path, script)
+    if not only_show:
+        with open(script_path, "w", encoding="utf-8") as fh:
+            json.dump(script, fh, separators=(",", ":"))
+
+
 def main(argv):
+    if "--recipe" in argv:
+        files = [a for a in argv if not a.startswith("--")]
+        if len(files) != 2:
+            raise SystemExit(__doc__)
+        tune_file(files[0], files[1], "--print" in argv)
+        return
     archive = os.path.join(bolt_handles.DATA, "Fallout4 - Meshes.ba2")
     if "--ba2" in argv:
         archive = argv[argv.index("--ba2") + 1]
@@ -198,12 +249,7 @@ def main(argv):
             last["springs"] = True
         text = json.dumps(script, separators=(",", ":") if '": ' not in raw[:200] else None, ensure_ascii=False, indent=1 if "\n " in raw[:200] else None)
         if "--print" in argv:
-            print(name)
-            for s in script["steps"]:
-                length = sum(math.dist(a, b) for a, b in zip(s["path"], s["path"][1:]))
-                flags = " ".join(f for f in ("closes", "opens", "springs", "load") if s.get(f))
-                heard = ", ".join(f"{x['at']}={x['sound']}" for x in s.get("sounds", []))
-                print(f"   {s['kind']} {s['driver']} {s['t0']}-{s['t1']} length {length:.1f} {s['path'][0]} -> {s['path'][-1]} {flags} {heard}")
+            show(name, script)
             continue
         with open(path, "w", encoding="utf-8", newline="") as fh:
             fh.write(text + ("\n" if raw.endswith("\n") else ""))

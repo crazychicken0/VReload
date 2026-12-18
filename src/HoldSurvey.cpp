@@ -187,7 +187,8 @@ namespace vreload
         if (auto* handler = RE::TESDataHandler::GetSingleton()) {
             for (auto* gun : handler->GetFormArray<RE::TESObjectWEAP>()) {
                 if (gun && gun->IsGunWeapon() && gun->weaponData.ammo && gun->weaponData.ammoCapacity > 0 && !gun->weaponData.flags.any(RE::WEAPON_FLAGS::kNotPlayable) &&
-                    !std::string_view(RE::TESFullName::GetFullName(*gun)).empty()) {
+                    !std::string_view(RE::TESFullName::GetFullName(*gun)).empty() &&
+                    (g_config.recordHoldsPlugin.empty() || _stricmp(g_config.recordHoldsPlugin.c_str(), ReloadRecorder::pluginOf(gun).c_str()) == 0)) {
                     _guns.push_back(gun);
                 }
             }

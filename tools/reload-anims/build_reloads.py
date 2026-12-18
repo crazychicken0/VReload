@@ -16,7 +16,8 @@ farthest in it, and its kind:
 - "move": any other part (a lever, a bolt, a cover, a cylinder, the barrels): the player grabs it and moves it along
   its path.
 
-The output is one JSON file per gun, <form id>_<name>.json, read by VReload's ReloadScripts.
+The output is one JSON file per gun, <form id>_<name>.json, read by VReload's ReloadScripts. A mod's gun goes to
+addons/<plugin>/ instead, a folder that installs as it is (docs/ADDONS.md).
 """
 
 import json
@@ -54,6 +55,18 @@ def apply(values, point):
     return [values[0] + r[0][0] * point[0] + r[1][0] * point[1] + r[2][0] * point[2],
             values[1] + r[0][1] * point[0] + r[1][1] * point[1] + r[2][1] * point[2],
             values[2] + r[0][2] * point[0] + r[1][2] * point[1] + r[2][2] * point[2]]
+
+def is_addon(header):
+    """A gun of a mod's, which its add-on finds by its plugin."""
+    return header.get("plugin", "").lower() not in ("", "fallout4.esm")
+
+
+def addon_place(script):
+    """Where a mod's gun goes: an add-on's folder, laid out to install as it is, and the file's name in it."""
+    stem = os.path.splitext(script["plugin"])[0]
+    name = "".join(c if c.isalnum() else "_" for c in script["gun"])
+    return os.path.join("addons", stem, "F4SE", "Plugins", "VReload", "Reloads", stem), f"{script['formId']}_{name}.json"
+
 
 def build(path):
     header, frames, end = analyze.load(path)
@@ -325,6 +338,7 @@ def build(path):
     return {
         "gun": header["gun"],
         "formId": header["formId"],
+        **({"plugin": header["plugin"], "formId": header["formId"][2:]} if is_addon(header) else {}),
         "ammo": header["ammo"],
         "capacity": header["capacity"],
         "magazine": header["magazine"],
@@ -339,7 +353,8 @@ def build(path):
 
 def main(argv):
     folder = analyze.default_dir()
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "mod", "F4SE", "Plugins", "VReload", "Reloads")
+    root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    out = None
     show = "--print" in argv
     argv = [a for a in argv if a != "--print"]
     filters = []
@@ -354,7 +369,6 @@ def main(argv):
         else:
             filters.append(argv[i].lower())
             i += 1
-    out = os.path.normpath(out)
     for name in sorted(os.listdir(folder)):
         if not name.endswith(".ndjson") or not all(x in name.lower() for x in filters):
             continue
@@ -372,9 +386,14 @@ def main(argv):
             print(f"   {s['t0']:5.2f}-{s['t1']:5.2f}s  {s['kind']:<6} {s['driver']:<22} {len(p):3d} points, "
                   f"({p[0][0]:.1f},{p[0][1]:.1f},{p[0][2]:.1f}) -> ({p[-1][0]:.1f},{p[-1][1]:.1f},{p[-1][2]:.1f})  {sounds}{'  [closes]' if s.get('closes') else ''}{'  [opens]' if s.get('opens') else ''}{'  [crank ' + str(s['degrees']) + ' deg]' if s.get('degrees') else ''}")
         if not show and script["steps"]:
-            os.makedirs(out, exist_ok=True)
-            with open(os.path.join(out, name.replace(".ndjson", ".json")), "w", encoding="utf-8") as fh:
+            place, file = os.path.join("data", "mod", "F4SE", "Plugins", "VReload", "Reloads"), name.replace(".ndjson", ".json")
+            if script.get("plugin"):
+                place, file = addon_place(script)
+            place = os.path.normpath(out or os.path.join(root, place))
+            os.makedirs(place, exist_ok=True)
+            with open(os.path.join(place, file), "w", encoding="utf-8") as fh:
                 json.dump(script, fh, separators=(",", ":"))
+            print(f"   -> {os.path.join(place, file)}")
 
 
 if __name__ == "__main__":

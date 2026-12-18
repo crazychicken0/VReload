@@ -60,6 +60,8 @@ namespace vreload
 
         std::string gun;
         std::uint32_t formId = 0;
+        std::string plugin; // an add-on's: the plugin the gun is from, its form ID then the one in that plugin
+        std::vector<std::uint32_t> alsoFor; // other guns of that plugin with the same reload
         std::string magazine; // the magazine VReload knows on this gun, empty for none
         float start = 0.0f; // the reload's span in the animation
         float stop = 0.0f;
@@ -103,7 +105,7 @@ namespace vreload
     };
 
     /**
-     * The reload scripts by the gun's form ID. load() on the game thread at game load; find() after.
+     * The reload scripts by the gun's form ID, VReload's own and the add-ons' (docs/ADDONS.md). load() on the game thread at game load; find() after.
      */
     class ReloadScripts
     {

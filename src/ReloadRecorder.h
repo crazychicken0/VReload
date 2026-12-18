@@ -32,6 +32,9 @@ namespace vreload
 
         [[nodiscard]] static std::filesystem::path pathFor(const RE::TESObjectWEAP* gun);
 
+        // the file name of the plugin the gun is from, by the load order place in its form ID
+        [[nodiscard]] static std::string pluginOf(const RE::TESObjectWEAP* gun);
+
     private:
         using SinkProcess = RE::BSEventNotifyControl (*)(RE::BSTEventSink<RE::BSAnimationGraphEvent>*, const RE::BSAnimationGraphEvent&,
             RE::BSTEventSource<RE::BSAnimationGraphEvent>*);

@@ -11,7 +11,10 @@ VReload replaces the game's reload in Fallout 4 VR with a hands-on one:
 2. **Grab:** the offhand squeezes grip at the hip pouch to take a magazine.
 3. **Insert:** the offhand brings it to the **mag well**, a zone on the gun, and the magazine seats.
 
-The only per-gun data VReload needs today is **where the mag well is**: the open end of the magazine, where the hand
+A gun that isn't loaded that way (a shotgun, a revolver, an energy gun) can have its **whole reload step by step** from an
+add-on: see [Making one for a modded gun](#making-one-for-a-modded-gun).
+
+For a gun with a magazine, the only data VReload needs is **where the mag well is**: the open end of the magazine, where the hand
 holding it meets the gun. VReload finds it, in order:
 
 1. A well the player set by hand for that gun (`kMagWellSetBinding`, saved in the user's config). An add-on never ships
@@ -173,7 +176,7 @@ Each step moves one part of the gun (its `driver`, a node of the weapon's mesh) 
 it along:
 
 - `move`: the offhand squeezes grip at the part (a lever, a cover, a bolt, the barrels, a cylinder) and moves it along
-  its path; the step is done at the path's end. A move shorter than 4 units (a latch) plays by itself once taken.
+  its path; the step is done at the path's end. A move shorter than 1.5 units (a latch) plays by itself once taken.
   A move marked `"closes": true` (it brings its part back to rest: the barrels up, a cylinder in) is also done by
   flicking the gun (`fFlickSpeed`). A move marked `"opens": true` (the move just before a load, that isn't a bolt:
   a break action's barrels, a cylinder) falls open by itself, and the round meshes in the gun's parts (by name:
@@ -235,7 +238,7 @@ Run it after `build_reloads.py`, for a bolt action of a modded gun too.
   passes through, one a frame, in the weapon's space (the `Weapon` node's: x right, y forward, z up, game units).
 - `parts` hold each moving part's pose through the animation: `point` is where it's grabbed, in its own space, and
   each key is `[time, x, y, z, the rotation's 9 numbers row by row, hidden (0/1)]`, in the weapon's space.
-- `sounds` are the game's sound events in the step, by editor ID, at their place in it (0 to 1); not played yet.
+- `sounds` are the game's sound events in the step, by editor ID, at their place in it (0 to 1), played as the part gets there.
 
 ### Hand holds (`holds`)
 
@@ -288,17 +291,41 @@ beside them; `--hkx <folder>` reads them elsewhere, `--print` only shows the mat
 
 ### Making one for a modded gun
 
-Scripts are generated, not written by hand. With the gun in the game (any load order):
+Scripts are made from the gun's own reload animation, not written by hand. You need this repository and Python 3 with
+NumPy. With the mod on in the game:
 
-1. Set `bRecordHoldsForAllGuns = true`: the survey gives the player each gun, plays its reload, and records the
-   animation to `Documents\My Games\Fallout4VR\F4SE\VReload\ReloadAnims\<form ID>_<name>.ndjson` (a gun that already
-   has a recording is skipped). Or turn `bManualReload` off and reload the gun once.
-2. `python tools/reload-anims/build_reloads.py <part of the file name>` cuts the recording into steps and writes the
-   script; `--print` only shows them, `--out <folder>` writes elsewhere.
-3. Ship the `.json` in the add-on's `Data\F4SE\Plugins\VReload\Reloads\`. The form ID in it is the gun's in the plugin
-   it was recorded with, so the add-on works with that plugin's load order position only if it is the same: name the
-   plugin and record it in a load order the players will have, or regenerate per load order.
+1. **Record it.** In `VReload.toml`, set `sRecordHoldsPlugin = "MyGun.esp"` (the mod's plugin) and
+   `bRecordHoldsForAllGuns = true`. VReload gives you each of the mod's guns, plays its reload, and writes the recording to
+   `Documents\My Games\Fallout4VR\F4SE\VReload\ReloadAnims\<form ID>_<name>.ndjson`; a gun that has one is skipped, so
+   delete it to record again. Load a save from before it afterwards: it hands out guns and ammo.
+2. **Build it.** `python tools/reload-anims/build_reloads.py <part of the gun's name>` cuts the recording into steps,
+   prints them, and writes the add-on to `addons\<plugin>\`, a folder that installs as it is.
+3. **Try it.** Install that folder with your mod manager and reload the gun. The part to take glows, with a ring where the
+   hand takes it, and an arrow shows the way it goes.
+4. **Put right what's wrong.** The builder goes by the motion alone, so it can take the wrong part for the one the hand
+   works, or have you pull out a cell that should drop. `python tools/reload-anims/part_motion.py <the .json>` shows what
+   moves when. Write the steps as they should be in a recipe, and
+   `python tools/reload-anims/tune_reloads.py --recipe <recipe.json> <the .json>` rebuilds them from the recording's motion.
+   The recipe's format is at the top of `tune_reloads.py`, and its vanilla recipes are examples. Then try it again.
+5. **Share it:** zip the folder in `addons\`. It needs VReload and the gun's mod, and nothing else.
 
+The script names its gun by plugin and by the form ID within that plugin, so it works in any load order:
+
+```json
+{ "gun": "My Rifle", "plugin": "MyGun.esp", "formId": "000800", "alsoFor": ["000801"], "steps": [], "parts": {} }
+```
+
+- `plugin`: the file name of the plugin the gun is from. Without the plugin the add-on does nothing.
+- `formId`: the last six digits of the gun's form ID. `alsoFor` (optional) lists more guns of that plugin with the same
+  parts and reload, such as a unique version.
+- Add-ons go in a folder of their own, `Data\F4SE\Plugins\VReload\Reloads\<YourModName>\`. An add-on wins over VReload's own
+  script for the same gun, so one with `"plugin": "Fallout4.esm"` can change a vanilla gun, for a mod that replaces its
+  animation.
+- `VReload.log` lists each add-on as `Reload scripts: add-on '...'`. One that can't be used is skipped, and the log says why
+  (a step without a path, a part that isn't there, a plugin that isn't on).
+
+A gun with a box magazine VReload knows (an add-on's, see [The add-on file](#the-add-on-file)) keeps the magazine reload, and
+the script's bolt steps are worked after it's fired dry. So for such a gun, ship both files.
 `tools/reload-anims/analyze.py` summarizes a recording (its events, the parts that move, how far and when) for
 checking a script's steps. `tools/headless/Test-ScriptedReload.ps1` drives a reload in the game with devbench.
 ## Features still to come
@@ -308,4 +335,3 @@ Each adds its per-gun data, and its section, here when it lands:
 - Chambering on magazine guns: racking the slide or the charging handle (their scripts have it; on with
   `bScriptedReloadsForMagazines`).
 - Per-round loading for shotguns, revolvers and bolt actions (a load step puts all the rounds in at once).
-- Playing each step's sounds.

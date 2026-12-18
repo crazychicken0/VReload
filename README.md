@@ -2,6 +2,9 @@
 
 > Manual (physical) reloading for Fallout 4 VR.
 
+**This is a beta.** Every gun reloads by hand, but most of them have only been tried in an empty room, not in a fight. If
+something goes wrong, please [open an issue](https://github.com/crazychicken0/VReload/issues) with your `VReload.log`.
+
 Eject the magazine, grab a fresh one from your body, seat it in the gun and rack the action, instead of pressing a
 button. See [PLAN.md](PLAN.md) for the design and roadmap.
 

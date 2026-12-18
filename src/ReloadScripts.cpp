@@ -8,10 +8,10 @@ namespace
     {
         // translation, then the rotation row by row (ReloadRecorder)
         RE::NiTransform t;
-        t.translate = RE::NiPoint3(values[offset].get<float>(), values[offset + 1].get<float>(), values[offset + 2].get<float>());
+        t.translate = RE::NiPoint3(values.at(offset).get<float>(), values.at(offset + 1).get<float>(), values.at(offset + 2).get<float>());
         for (int row = 0; row < 3; ++row) {
             for (int col = 0; col < 3; ++col) {
-                t.rotate.entry[row][col] = values[offset + 3 + row * 3 + col].get<float>();
+                t.rotate.entry[row][col] = values.at(offset + 3 + row * 3 + col).get<float>();
             }
         }
         t.scale = 1.0f;
@@ -33,7 +33,17 @@ namespace
     {
         vreload::ReloadScript script;
         script.gun = json.value("gun", "");
-        script.formId = static_cast<std::uint32_t>(std::stoul(json.value("formId", "0"), nullptr, 16));
+        script.plugin = json.value("plugin", "");
+        const auto formId = [](const std::string& text) {
+            return static_cast<std::uint32_t>(std::stoul(text, nullptr, 16));
+        };
+        script.formId = formId(json.value("formId", "0"));
+        // other guns that reload the same way (a mod's variants of one)
+        if (json.contains("alsoFor")) {
+            for (const auto& other : json.at("alsoFor")) {
+                script.alsoFor.push_back(formId(other.get<std::string>()));
+            }
+        }
         script.magazine = json.value("magazine", "");
         script.start = json.value("start", 0.0f);
         script.stop = json.value("stop", 0.0f);
@@ -50,12 +60,12 @@ namespace
                 step.degrees = s.at("degrees").get<float>();
                 const auto& pv = s.at("pivot");
                 const auto& ax = s.at("axis");
-                step.pivot = RE::NiPoint3(pv[0].get<float>(), pv[1].get<float>(), pv[2].get<float>());
-                step.axis = RE::NiPoint3(ax[0].get<float>(), ax[1].get<float>(), ax[2].get<float>());
+                step.pivot = RE::NiPoint3(pv.at(0).get<float>(), pv.at(1).get<float>(), pv.at(2).get<float>());
+                step.axis = RE::NiPoint3(ax.at(0).get<float>(), ax.at(1).get<float>(), ax.at(2).get<float>());
             }
             std::vector<vreload::ReloadPath::Point> points;
             for (const auto& p : s.at("path")) {
-                points.push_back({ p[0].get<float>(), p[1].get<float>(), p[2].get<float>() });
+                points.push_back({ p.at(0).get<float>(), p.at(1).get<float>(), p.at(2).get<float>() });
             }
             step.path = vreload::ReloadPath(std::move(points));
             if (s.contains("sounds")) {
@@ -69,10 +79,10 @@ namespace
         for (const auto& [name, p] : json.at("parts").items()) {
             vreload::ReloadScript::Part part;
             const auto& point = p.at("point");
-            part.point = RE::NiPoint3(point[0].get<float>(), point[1].get<float>(), point[2].get<float>());
+            part.point = RE::NiPoint3(point.at(0).get<float>(), point.at(1).get<float>(), point.at(2).get<float>());
             for (const auto& k : p.at("keys")) {
                 // [t, 12 numbers, hidden]
-                part.keys.push_back({ k[0].get<float>(), transformFrom(k, 1), k[13].get<int>() != 0 });
+                part.keys.push_back({ k.at(0).get<float>(), transformFrom(k, 1), k.at(13).get<int>() != 0 });
             }
             script.parts.emplace(name, std::move(part));
         }
@@ -80,7 +90,7 @@ namespace
             const auto& c = json.at("crank");
             const auto point = [&](const char* key) {
                 const auto& v = c.at(key);
-                return RE::NiPoint3(v[0].get<float>(), v[1].get<float>(), v[2].get<float>());
+                return RE::NiPoint3(v.at(0).get<float>(), v.at(1).get<float>(), v.at(2).get<float>());
             };
             script.crank = vreload::ReloadScript::Crank{ .driver = c.value("driver", ""),
                 .pivot = point("pivot"),
@@ -91,13 +101,13 @@ namespace
         if (json.contains("holds")) {
             const auto& holds = json.at("holds");
             const auto vec = [](const nlohmann::json& v) {
-                return RE::NiPoint3(v[0].get<float>(), v[1].get<float>(), v[2].get<float>());
+                return RE::NiPoint3(v.at(0).get<float>(), v.at(1).get<float>(), v.at(2).get<float>());
             };
             const auto rows = [](const nlohmann::json& m) {
                 RE::NiMatrix3 r;
                 for (int row = 0; row < 3; ++row) {
                     for (int col = 0; col < 3; ++col) {
-                        r.entry[row][col] = m[row][col].get<float>();
+                        r.entry[row][col] = m.at(row).at(col).get<float>();
                     }
                 }
                 return r;
@@ -119,6 +129,51 @@ namespace
             }
         }
         return script;
+    }
+
+    /**
+     * What a script can't be played with, for its author; empty when it's fine.
+     */
+    std::string problemWith(const vreload::ReloadScript& script)
+    {
+        if (script.formId == 0) {
+            return "it names no gun (formId)";
+        }
+        if (script.steps.empty()) {
+            return "it has no steps";
+        }
+        for (const auto& [name, part] : script.parts) {
+            if (part.keys.empty()) {
+                return std::format("its part '{}' has no keys", name);
+            }
+        }
+        for (std::size_t i = 0; i < script.steps.size(); ++i) {
+            const auto& step = script.steps[i];
+            if (step.path.empty()) {
+                return std::format("step {} has no path", i + 1);
+            }
+            if (step.t1 < step.t0) {
+                return std::format("step {} ends before it starts (t0 {}, t1 {})", i + 1, step.t0, step.t1);
+            }
+            if (step.driver.empty() && step.kind != vreload::ReloadScript::Kind::Insert) {
+                return std::format("step {} has no driver: only an insert of loose rounds goes without one", i + 1);
+            }
+            if (!step.driver.empty() && !script.parts.contains(step.driver)) {
+                return std::format("step {} moves '{}', which isn't in its parts", i + 1, step.driver);
+            }
+        }
+        return {};
+    }
+
+    // the form ID in this game: a plugin's own ID goes by where the plugin is in the load order; 0 when it isn't loaded
+    std::uint32_t inLoadOrder(const std::string& plugin, const std::uint32_t formId)
+    {
+        if (plugin.empty()) {
+            return formId;
+        }
+        auto* handler = RE::TESDataHandler::GetSingleton();
+        const auto* form = handler ? handler->LookupForm(formId & 0xFFFFFF, plugin) : nullptr;
+        return form && form->Is(RE::ENUM_FORM_ID::kWEAP) ? form->GetFormID() : 0;
     }
 }
 
@@ -151,22 +206,58 @@ namespace vreload
     {
         _scripts.clear();
         const std::filesystem::path folder = std::filesystem::path("Data") / "F4SE" / "Plugins" / "VReload" / "Reloads";
+        // VReload's own first, then the add-ons' (they name their plugin), in path order: a later one wins a gun two give
+        std::vector<std::filesystem::path> files;
         std::error_code error;
-        for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
-            if (!entry.is_regular_file() || entry.path().extension() != ".json") {
-                continue;
+        for (auto entry = std::filesystem::recursive_directory_iterator(folder, error); !error && entry != std::filesystem::recursive_directory_iterator();
+            entry.increment(error)) {
+            std::error_code typeError;
+            if (entry->is_regular_file(typeError) && entry->path().extension() == ".json") {
+                files.push_back(entry->path());
             }
+        }
+        std::ranges::sort(files);
+        std::vector<std::pair<std::string, ReloadScript>> scripts;
+        for (const auto& path : files) {
+            const auto name = path.lexically_relative(folder).string();
             try {
-                std::ifstream file(entry.path());
+                std::ifstream file(path);
                 auto script = parse(nlohmann::json::parse(file));
-                if (script.formId == 0 || script.steps.empty()) {
-                    logger::warn("Reload scripts: '{}' has no gun or no steps; skipped", entry.path().filename().string());
+                if (const auto problem = problemWith(script); !problem.empty()) {
+                    logger::warn("Reload scripts: '{}' skipped: {}", name, problem);
                     continue;
                 }
-                logger::info("Reload scripts: '{}' ({:08X}), {} steps", script.gun, script.formId, script.steps.size());
-                _scripts[script.formId] = std::move(script);
+                scripts.emplace_back(name, std::move(script));
             } catch (const std::exception& e) {
-                logger::warn("Reload scripts: can't read '{}': {}", entry.path().filename().string(), e.what());
+                logger::warn("Reload scripts: can't read '{}': {}", name, e.what());
+            }
+        }
+        std::ranges::stable_partition(scripts, [](const auto& named) {
+            return named.second.plugin.empty();
+        });
+        for (auto& [name, script] : scripts) {
+            auto guns = script.alsoFor;
+            guns.insert(guns.begin(), script.formId);
+            for (const auto local : guns) {
+                const auto formId = inLoadOrder(script.plugin, local);
+                if (formId == 0) {
+                    logger::info("Reload scripts: '{}' not used: no gun {:06X} in '{}' (is the plugin on?)", name, local & 0xFFFFFF, script.plugin);
+                    continue;
+                }
+                const bool replaces = _scripts.contains(formId);
+                auto& placed = _scripts[formId] = script;
+                placed.formId = formId;
+                if (script.plugin.empty()) {
+                    logger::info("Reload scripts: '{}' ({:08X}), {} steps", script.gun, formId, script.steps.size());
+                } else {
+                    logger::info("Reload scripts: add-on '{}': '{}' ({:08X}, '{}'), {} steps{}",
+                        name,
+                        script.gun,
+                        formId,
+                        script.plugin,
+                        script.steps.size(),
+                        replaces ? ", in place of the ones it had" : "");
+                }
             }
         }
         logger::info("Reload scripts: {} loaded from '{}'", _scripts.size(), folder.string());

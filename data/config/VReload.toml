@@ -60,6 +60,8 @@ bShowHints = true
 # plays its reload and writes the hold under [VReload_MagHolds]. Takes a few minutes; stand somewhere safe.
 # Turns itself off when done, and your own weapon comes back.
 bRecordHoldsForAllGuns = false
+# Only the guns of one plugin, to make an add-on for a mod: "MyGun.esp". Empty for every gun.
+sRecordHoldsPlugin = ""
 
 # Try every gun at your own pace: VReload gives you a gun and plenty of its ammo, and kNextTestGunBinding (hold the
 # offhand's thumbstick in) takes both back and gives you the next. A gun you already own is used as it is, your ammo
@@ -175,4 +177,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 15
+iVersion = 16
