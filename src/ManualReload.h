@@ -133,6 +133,10 @@ namespace vreload
         bool _twoHandedBlocked = false;
         // the offhand controller in the space of the wrist FRIK draws, while it draws the hand at the controller
         std::optional<RE::NiPoint3> _wandInWrist;
+        std::uint32_t _slideLoggedFormId = 0;
+        // the reload animation's hold of the drawn gun's magazine, if it fits it (MagazineVisuals::animationHold)
+        std::optional<RE::NiTransform> _animationHold;
+        std::uint32_t _lastHoldCheckedFormId = 0;
 
     public:
         // the pouch zone's middle in world space this frame, while the manual reload runs a gun

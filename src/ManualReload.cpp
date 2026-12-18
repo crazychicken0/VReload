@@ -33,6 +33,14 @@ namespace
     // the longest a magazine is taken to be, in the weapon's units: a bound larger than that is not the magazine's alone
     constexpr float MAX_MAG_LENGTH = 9.0f;
 
+    // CommonLibF4's NiTransform starts with a zero rotation, not the identity
+    RE::NiTransform identityTransform()
+    {
+        RE::NiTransform t;
+        t.MakeIdentity();
+        return t;
+    }
+
     // whether everything the mount holds is the magazine's shape or a round of it (a bullet or casing by its name): the
     // mount is then the magazine alone, not a node that also holds the gun's other parts (the shotgun's WeaponMagazine)
     bool onlyMagazinePieces(const RE::NiAVObject* mount, const RE::NiAVObject* magShape)
@@ -517,10 +525,7 @@ namespace vreload
         magInWeapon.translate += RE::NiPoint3(along[0], along[1], along[2]);
         _visuals.setSlide(common::MatrixUtils::localToWorldTransform(weapon->world, magInWeapon));
         if (const auto& inWrist = _visuals.objectInWrist()) {
-            // the inverse of the hold (CommonLibF4's NiTransform starts with a zero rotation: made the identity first)
-            RE::NiTransform identity;
-            identity.MakeIdentity();
-            const auto wristFromMagazine = common::MatrixUtils::worldToLocalTransform(*inWrist, identity);
+            const auto wristFromMagazine = common::MatrixUtils::worldToLocalTransform(*inWrist, identityTransform());
             HandPlacement::place(common::MatrixUtils::localToWorldTransform(magInWeapon, wristFromMagazine));
         }
         return result;
@@ -754,21 +759,62 @@ namespace vreload
             auto atOpen = _gunMagazine.inWeapon;
             atOpen.translate += hold->slideOut * hold->slideLength;
             auto point = common::MatrixUtils::localToWorldPoint(atOpen, _gunMagazine.centerInMagazine);
-            if (const auto inBone = MagazineVisuals::inMagazineBone(weapon, _gunMagazine)) {
-                RE::NiTransform identity;
-                identity.MakeIdentity();
-                const auto objectInWrist = common::MatrixUtils::localToWorldTransform(hold->inWrist, *inBone);
-                const auto wrist = common::MatrixUtils::localToWorldTransform(atOpen, common::MatrixUtils::worldToLocalTransform(objectInWrist, identity));
+            // the hold the hand has the magazine by: the one in hand, else the animation's if it fits the magazine
+            auto objectInWrist = _visuals.objectInWrist();
+            if (!objectInWrist && _state != State::MagInHand && _lastHoldCheckedFormId != snap.weaponFormId) {
+                _lastHoldCheckedFormId = snap.weaponFormId;
+                _animationHold = MagazineVisuals::animationHold(weapon, _gunMagazine, *hold);
+            }
+            if (!objectInWrist) {
+                objectInWrist = _animationHold;
+            }
+            const auto* wand = game::getOffhandWandNode();
+            const auto drawnWrist = game::Skelly::findBoneWorldTransform("LArm_Hand");
+            if (objectInWrist) {
+                const auto wrist = common::MatrixUtils::localToWorldTransform(atOpen, common::MatrixUtils::worldToLocalTransform(*objectInWrist, identityTransform()));
                 // the controller, not the wrist FRIK draws a few units from it: as the controller is in the drawn wrist's
                 // space while FRIK draws the hand at it
-                const auto* wand = game::getOffhandWandNode();
-                const auto drawnWrist = game::Skelly::findBoneWorldTransform("LArm_Hand");
                 if (wand && drawnWrist && !HandPlacement::isPlacing()) {
                     _wandInWrist = common::MatrixUtils::worldToLocalPoint(*drawnWrist, wand->world.translate);
                 }
                 point = _wandInWrist ? common::MatrixUtils::localToWorldPoint(wrist, *_wandInWrist) : wrist.translate;
+            } else if (const auto knuckle = game::Skelly::findBoneWorldTransform("LArm_Finger31"); wand && drawnWrist && knuckle) {
+                // held in the palm: the controller is as far from the magazine's middle as it is from the palm
+                const auto palm = (drawnWrist->translate + knuckle->translate) * 0.5f;
+                point += common::MatrixUtils::worldToLocalPoint(weapon->world, wand->world.translate) - common::MatrixUtils::worldToLocalPoint(weapon->world, palm);
             }
             magWellPoint = common::MatrixUtils::localToWorldPoint(weapon->world, point);
+
+            // once a gun: how its magazine and the animation's bone line up, to check a hold that lands off the gun
+            if (snap.weaponFormId != _slideLoggedFormId) {
+                _slideLoggedFormId = snap.weaponFormId;
+                std::string chain;
+                for (const RE::NiAVObject* up = _gunMagazine.object; up && up != weapon; up = up->parent) {
+                    const auto p = common::MatrixUtils::worldToLocalPoint(weapon->world, up->world.translate);
+                    chain += std::format("{}'{}' [{:.1f}, {:.1f}, {:.1f}]", chain.empty() ? "" : " < ", up->name.c_str(), p.x, p.y, p.z);
+                }
+                const auto* bone = RE::NiNodeUtils::FindNode(weapon, "WeaponMagazine");
+                const auto boneAt = bone ? common::MatrixUtils::worldToLocalPoint(weapon->world, bone->world.translate) : RE::NiPoint3();
+                const auto inBone = MagazineVisuals::inMagazineBone(weapon, _gunMagazine);
+                logger::info(
+                    "Manual reload: '{}' slide: magazine {}; WeaponMagazine bone {} at [{:.1f}, {:.1f}, {:.1f}], the animation's rest [{:.1f}, {:.1f}, {:.1f}]; magazine in the "
+                    "bone [{:.1f}, {:.1f}, {:.1f}]; zone at [{:.1f}, {:.1f}, {:.1f}] (weapon space)",
+                    snap.weaponName,
+                    chain,
+                    bone ? "found" : "missing",
+                    boneAt.x,
+                    boneAt.y,
+                    boneAt.z,
+                    hold->slideRest.x,
+                    hold->slideRest.y,
+                    hold->slideRest.z,
+                    inBone ? inBone->translate.x : 0.0f,
+                    inBone ? inBone->translate.y : 0.0f,
+                    inBone ? inBone->translate.z : 0.0f,
+                    point.x,
+                    point.y,
+                    point.z);
+            }
         }
 
         if (!_magWellAnchor) {

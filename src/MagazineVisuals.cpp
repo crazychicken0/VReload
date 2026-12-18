@@ -20,6 +20,9 @@ namespace
     // how fast an ejected magazine slides out of the gun along its slide before it falls (units a second)
     constexpr float SLIDE_OUT_SPEED = 120.0f;
 
+    // the farthest the reload animation's hold may put the magazine's middle from the palm to be used (game units)
+    constexpr float MAX_HOLD_MISS = 8.0f;
+
     // how long a magazine lies on the floor, and the most that lie there at once (the oldest goes first)
     constexpr float DROPPED_LIFETIME = 30.0f;
     constexpr std::size_t MAX_DROPPED = 8;
@@ -132,6 +135,31 @@ namespace vreload
         return common::MatrixUtils::localToWorldTransform(offhand->world, *_heldInWand);
     }
 
+    std::optional<RE::NiTransform> MagazineVisuals::animationHold(RE::NiNode* weapon, const GunMagazine& magazine, const ReloadScript::MagazineHold& hold)
+    {
+        const auto inBone = inMagazineBone(weapon, magazine);
+        if (!inBone) {
+            return std::nullopt;
+        }
+        const auto objectInWrist = common::MatrixUtils::localToWorldTransform(hold.inWrist, *inBone);
+        // the magazine's middle against the palm (between the wrist and the middle finger's knuckle, as the body FRIK draws
+        // has them): an animation of another magazine (the SMG's drum against its stick) puts it out of the hand
+        const auto wrist = game::Skelly::findBoneWorldTransform("LArm_Hand");
+        const auto knuckle = game::Skelly::findBoneWorldTransform("LArm_Finger31");
+        if (!wrist || !knuckle) {
+            return objectInWrist;
+        }
+        const auto palm = common::MatrixUtils::worldToLocalPoint(*wrist, (wrist->translate + knuckle->translate) * 0.5f);
+        const auto middle = common::MatrixUtils::localToWorldPoint(objectInWrist, magazine.centerInMagazine);
+        const float miss = common::MatrixUtils::vec3Len(middle - palm);
+        const bool fits = miss <= MAX_HOLD_MISS;
+        logger::info("Manual reload: the reload animation's hold puts magazine '{}''s middle {:.1f} units from the palm{}",
+            magazine.key,
+            miss,
+            fits ? "" : std::format(" (more than {:.0f}): held in the palm instead", MAX_HOLD_MISS));
+        return fits ? std::optional(objectInWrist) : std::nullopt;
+    }
+
     std::optional<RE::NiTransform> MagazineVisuals::inMagazineBone(RE::NiNode* weapon, const GunMagazine& magazine)
     {
         auto* bone = RE::NiNodeUtils::FindNode(weapon, "WeaponMagazine");
@@ -217,18 +245,20 @@ namespace vreload
         // held as the game's reload animation holds it, when the gun's script measured that (the right-handed body's left
         // hand only): the animation's WeaponMagazine bone in the wrist's space, then the magazine in the bone's
         const auto* script = ReloadScripts::find(magazine.formId);
-        if (script && script->magazineHold && !RE::VRSettings::IsLeftHandedMode()) {
-            if (const auto inBone = inMagazineBone(weapon, magazine)) {
-                _objectInWrist = common::MatrixUtils::localToWorldTransform(script->magazineHold->inWrist, *inBone);
-            }
+        const bool hasHold = script && script->magazineHold && !RE::VRSettings::IsLeftHandedMode();
+        if (hasHold) {
+            _objectInWrist = animationHold(weapon, magazine, *script->magazineHold);
         }
 
         auto world = inHandWorld(magazine.key, offhand->world, local);
-        if (_objectInWrist) {
-            if (const auto bone = offhandBone()) {
-                world = common::MatrixUtils::localToWorldTransform(*bone, *_objectInWrist);
-                world.scale = _inHandScale;
-            }
+        const auto bone = offhandBone();
+        if (_objectInWrist && bone) {
+            world = common::MatrixUtils::localToWorldTransform(*bone, *_objectInWrist);
+            world.scale = _inHandScale;
+        } else if (hasHold && bone) {
+            // the animation's hold doesn't fit this magazine: held in the palm, and that hold is the one the slide puts the
+            // hand on the magazine by
+            _objectInWrist = common::MatrixUtils::worldToLocalTransform(*bone, world);
         }
         place(copied.get(), copiesParent(), world);
         _heldInWand = common::MatrixUtils::worldToLocalTransform(offhand->world, world);

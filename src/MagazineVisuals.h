@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ReloadScripts.h"
+
 namespace vreload
 {
     /**
@@ -82,6 +84,10 @@ namespace vreload
         // the magazine object in the gun's WeaponMagazine bone's space, the bone the reload animation moves; none
         // without the bone
         static std::optional<RE::NiTransform> inMagazineBone(RE::NiNode* weapon, const GunMagazine& magazine);
+
+        // the magazine object in the offhand's wrist space as the reload animation holds it; none without the bone, or
+        // when that puts the magazine's middle out of the palm (the animation is another magazine's)
+        static std::optional<RE::NiTransform> animationHold(RE::NiNode* weapon, const GunMagazine& magazine, const ReloadScript::MagazineHold& hold);
 
         // whether the object is the one hidden this frame
         [[nodiscard]] bool isHidden(const RE::NiAVObject* object) const
