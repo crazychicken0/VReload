@@ -89,6 +89,30 @@
         {
           "type": "switcher",
           "valueType": "bool",
+          "text": "Test every gun",
+          "help": "VReload gives you a gun and plenty of its ammo to try; the next gun button takes both back and gives you the next one. A gun you already own is used as it is, and your ammo goes back to the count it had. You can't save until it ends: turn this off to end it, and turn it on again to go on from the same gun.",
+          "default": false,
+          "storage": { "path": ["VReload", "bTestAllGuns"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "int",
+          "text": "Test gun number",
+          "help": "The gun the test is at. Set it to jump to a gun.",
+          "default": 1,
+          "valueOptions": { "min": 1, "max": 100, "step": 1 },
+          "storage": { "path": ["VReload", "iTestGunNumber"] }
+        },
+        {
+          "type": "cf.inputBinding",
+          "text": "Next test gun",
+          "help": "While testing every gun: takes the gun back and gives you the next one.",
+          "default": { "hand": "offhand", "type": "longpress", "button": "thumbstick" },
+          "storage": { "path": ["VReload", "kNextTestGunBinding"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
           "text": "Step-by-step reloads",
           "help": "Guns with a reload script are reloaded step by step as the game's own animation does it: the magazine release starts it, the offhand works each part (a lever, a cover, the breech) along its path and brings the ammo from the pouch to its port.",
           "default": true,

@@ -204,8 +204,9 @@ if ($DryMagazine) {
             Set-LeftGrip $false
         }
     }
-    Write-Host "Fired dry: $((Get-VReloadState).weapon.loaded) left"
     Start-Sleep -Milliseconds 800
+    $state = Get-VReloadState
+    Write-Host "Fired dry: $($state.weapon.loaded) left, slide locked back: $($state.scriptedReload.boltLockedBack)"
 }
 function Send-Shot
 {
@@ -227,7 +228,7 @@ if ($BoltCycle) {
 }
 if ($DryMagazine) {
     $state = Get-VReloadState
-    Write-Host "Magazine reload: $($state.reload.manualReloadState)"
+    Write-Host "Magazine reload: $($state.reload.manualReloadState), slide locked back: $($state.scriptedReload.boltLockedBack)"
     $wand = @($state.pouchWorld)
     Set-LeftHand $wand
     Set-LeftGrip $true

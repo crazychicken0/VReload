@@ -173,6 +173,11 @@ def build(path):
         kind = "move"
         if name in AMMO_PARTS and max(math.dist(x, rest) for x in seg) > LEAVES:
             kind = "eject" if math.dist(seg[-1], rest) > math.dist(seg[0], rest) else "insert"
+        # a seated magazine shaken while the bolt is pulled (the pipe gun's): the bolt is what the hand works
+        if kind == "move" and name in AMMO_PARTS and "WeaponBolt" in drivers:
+            bolt = [x for x in drivers["WeaponBolt"]["handles"][window.index(ia):window.index(ib) + 1] if x]
+            if len(bolt) >= 2 and math.dist(bolt[0], bolt[-1]) >= MOVES:
+                name, seg = "WeaponBolt", bolt
         if steps and steps[-1]["driver"] == name and steps[-1]["kind"] == kind and abs(steps[-1]["t1"] - a) < 1e-6:
             # the same part going on the same way: one step
             steps[-1]["t1"] = b

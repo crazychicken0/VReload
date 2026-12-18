@@ -57,6 +57,14 @@ fFlickSpeed = 400.0
 # Turns itself off when done, and your own weapon comes back.
 bRecordHoldsForAllGuns = false
 
+# Try every gun at your own pace: VReload gives you a gun and plenty of its ammo, and kNextTestGunBinding (hold the
+# offhand's thumbstick in) takes both back and gives you the next. A gun you already own is used as it is, your ammo
+# goes back to the count it had, and your own weapon comes back at the end. The game can't be saved until it ends.
+bTestAllGuns = false
+# The gun it's at: turned off and on again, the test goes on from there. Set it to jump to a gun.
+iTestGunNumber = 1
+kNextTestGunBinding = { hand = "offhand", type = "longpress", button = "thumbstick" }
+
 # For a test run with no one at the game (tools\headless): load the newest save from the main menu, once a
 # run of the game. Leave it off to play.
 bAutoLoadLastSave = false
@@ -163,4 +171,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 12
+iVersion = 13

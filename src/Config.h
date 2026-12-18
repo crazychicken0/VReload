@@ -61,6 +61,14 @@ namespace vreload
         // record how the game's reload holds the magazine of every gun, unattended (HoldSurvey); turned off when done
         bool recordHoldsForAllGuns = false;
 
+        // try every gun at the player's own pace, each lent with ammo and taken back (GunTest); the gun it's at, from 1
+        bool testAllGuns = false;
+        int testGunNumber = 1;
+        static inline const input::InputBinding DEFAULT_NEXT_TEST_GUN_BINDING{ .hand = input::Hand::Offhand,
+            .type = input::ActivationType::LongPress,
+            .button = vr::k_EButton_SteamVR_Touchpad };
+        input::InputBinding nextTestGunBinding = DEFAULT_NEXT_TEST_GUN_BINDING;
+
         // the step-by-step reload of a gun with a reload script (Data\F4SE\Plugins\VReload\Reloads), as the game's own
         // animation does it; and on guns whose magazine VReload knows too, in place of the magazine reload
         bool scriptedReloads = true;

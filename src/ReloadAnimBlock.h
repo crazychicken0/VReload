@@ -19,6 +19,9 @@ namespace vreload
         static void install();
         static void setBlocking(bool blocking);
 
+        // drops 'boltChargeStart' as well: the game's bolt animation after a shot, on a gun whose bolt the hand works
+        static void setBlockingBoltCharge(bool blocking);
+
         // whether the game sent the player's graph 'boltChargeStart' (a bolt action's shot: the bolt is to be worked)
         // since the last call
         static bool takeBoltCharge();
@@ -28,6 +31,7 @@ namespace vreload
 
         inline static std::uintptr_t _original = 0;
         inline static std::atomic<bool> _blocking = false;
+        inline static std::atomic<bool> _blockingBoltCharge = false;
         inline static std::atomic<bool> _boltCharged = false;
         inline static std::mutex _seenMutex;
         inline static std::set<std::string> _seen;

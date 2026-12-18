@@ -62,6 +62,9 @@ namespace vreload
 
         manualReload = config[DEFAULT_SECTION]["bManualReload"].value_or(true);
         recordHoldsForAllGuns = config[DEFAULT_SECTION]["bRecordHoldsForAllGuns"].value_or(false);
+        testAllGuns = config[DEFAULT_SECTION]["bTestAllGuns"].value_or(false);
+        testGunNumber = config[DEFAULT_SECTION]["iTestGunNumber"].value_or(1);
+        nextTestGunBinding = getInputBindingValue(config, DEFAULT_SECTION, "kNextTestGunBinding", DEFAULT_NEXT_TEST_GUN_BINDING);
         autoLoadLastSave = config[DEFAULT_SECTION]["bAutoLoadLastSave"].value_or(false);
         scriptedReloads = config[DEFAULT_SECTION]["bScriptedReloads"].value_or(true);
         scriptedReloadsForMagazines = config[DEFAULT_SECTION]["bScriptedReloadsForMagazines"].value_or(false);

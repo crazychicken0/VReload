@@ -185,6 +185,9 @@ namespace vreload
         const bool managed = enabled && snap.hasWeapon && snap.ammoCapacity > 0;
         // taken every frame, so a shot while unmanaged isn't seen later
         const bool boltCharged = ReloadAnimBlock::takeBoltCharge();
+        // the game's own bolt animation after a shot: only on a gun with no script for the hand to work it by
+        const auto* boltScript = managed && g_config.scriptedReloads ? ReloadScripts::find(snap.weaponFormId) : nullptr;
+        ReloadAnimBlock::setBlockingBoltCharge(boltScript && ScriptedReload::hasBoltCycle(*boltScript));
 
         // a weapon drawn keeps the count it was put away with (the spike's re-equip veto): an empty one has no magazine
         if (snap.weaponFormId != _weaponFormId) {
@@ -192,6 +195,7 @@ namespace vreload
             _state = snap.ammoCount == 0 ? State::Ejected : State::Seated;
             _chamberEmpty = snap.ammoCount == 0;
             _boltChargedAt.reset();
+            _scripted.showBoltLockedBack(nullptr);
         }
 
         // in a menu the buttons are the menu's (grip is its back button), and the gun still counts as drawn there
@@ -353,6 +357,10 @@ namespace vreload
         }
 
         _visuals.onFrameUpdate(_gunMagazine, _state == State::Seated, _state == State::MagInHand);
+        // a pistol fired dry: its slide stays back until it's charged. With the magazine out the count is always 0, so the
+        // chamber says; just after a seat the count is still the old one
+        const bool firedDry = snap.ammoCount == 0 && (_chamberEmpty || (_state == State::Seated && std::chrono::steady_clock::now() - _seatedAt > SEAT_EJECT_LOCKOUT));
+        _scripted.showBoltLockedBack(g_config.scriptedReloads && firedDry ? ReloadScripts::find(snap.weaponFormId) : nullptr);
         updateSlideStatus(hold);
     }
 

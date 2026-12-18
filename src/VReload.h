@@ -2,6 +2,7 @@
 
 #include "AmmoProbe.h"
 #include "Config.h"
+#include "GunTest.h"
 #include "HoldSurvey.h"
 #include "ManualReload.h"
 #include "ReloadSpike.h"
@@ -46,6 +47,7 @@ namespace vreload
         ReloadSpike _reloadSpike;
         ManualReload _manualReload;
         HoldSurvey _holdSurvey;
+        GunTest _gunTest;
     };
 
     // The mod's one instance: constructing it makes it ModBase::get(), which the F4SE exports call

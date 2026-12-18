@@ -35,6 +35,7 @@ namespace
         vreload::ScriptedReload::Status scripted;
         vreload::CrankCharge::Status crank;
         vreload::ManualReload::SlideStatus slide;
+        vreload::GunTest::Status gunTest;
         bool frik = false;
         bool handPlaced = false;
         bool hasPouch = false;
@@ -63,7 +64,8 @@ namespace vreload
             "magazine "
             "slides in along (its reload animation's): whether on it, how far out, the magazine's seat and the line's open end in world space, and where the controller holds the "
             "magazine in hand (heldWorld: move the offhand by openWorld - heldWorld to put it on the line); handPlacement: whether FRIK's API places the offhand on a part it "
-            "holds (the crank's knob, a magazine on its slide), and whether it does now",
+            "holds (the crank's knob, a magazine on its slide), and whether it does now; gunTest: bTestAllGuns, the gun lent to be tried (number of count) and whether it is in "
+            "hand",
             [this](VReloadState& state) {
                 const auto& snap = _ammoProbe.last();
                 state.hasWeapon = snap.hasWeapon;
@@ -78,6 +80,7 @@ namespace vreload
                 state.scripted = _manualReload.scriptedStatus();
                 state.crank = _manualReload.crankStatus();
                 state.slide = _manualReload.slideStatus();
+                state.gunTest = _gunTest.status();
                 state.frik = HandPlacement::hasFrik();
                 state.handPlaced = HandPlacement::isPlacing();
                 if (const auto pouch = _manualReload.pouchWorld()) {
@@ -110,6 +113,7 @@ namespace vreload
                             { "wantsPouch", state.scripted.wantsPouch },
                             { "closes", state.scripted.closes },
                             { "cycling", state.scripted.cycling },
+                            { "boltLockedBack", state.scripted.boltLockedBack },
                             { "targetWorld", state.scripted.targetWorld },
                             { "palmWorld", state.scripted.palmWorld } } },
                     { "crank",
@@ -132,6 +136,12 @@ namespace vreload
                             { "seatWorld", state.slide.seatWorld },
                             { "openWorld", state.slide.openWorld },
                             { "heldWorld", state.slide.heldWorld ? nlohmann::json(*state.slide.heldWorld) : nlohmann::json() } } },
+                    { "gunTest",
+                        { { "running", state.gunTest.running },
+                            { "number", state.gunTest.number },
+                            { "count", state.gunTest.count },
+                            { "gun", state.gunTest.gun },
+                            { "ready", state.gunTest.ready } } },
                     { "handPlacement", { { "frik", state.frik }, { "placing", state.handPlaced } } } };
             });
     }
@@ -157,6 +167,7 @@ namespace vreload
         _reloadSpike.reset();
         _manualReload.reset();
         _holdSurvey.reset();
+        _gunTest.reset();
         _sessionReady = true;
         _framesSinceLoading = 0;
         _probeLoggedActive = false;
@@ -248,6 +259,10 @@ namespace vreload
         // the hold survey steps aside the manual reload while it plays the game's reloads, one gun after another
         _holdSurvey.onFrameUpdate(AmmoProbe::read(), _manualReload.gunMagazineKey());
         const bool manualReload = g_config.manualReload && !_holdSurvey.isRunning();
+        // a gun lent to be tried, with the manual reload on as in play
+        if (!_holdSurvey.isRunning()) {
+            _gunTest.onFrameUpdate(AmmoProbe::read());
+        }
 
         // the game's reload animation never plays while the manual reload runs the gun (its auto-reload on the last shot)
         ReloadAnimBlock::setBlocking(manualReload);

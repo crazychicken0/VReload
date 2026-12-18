@@ -38,6 +38,12 @@ namespace vreload
         bool startChambering(const AmmoSnapshot& snap, const ReloadScript& script);
 
         /**
+         * Every frame of the magazine reload: a pistol fired dry (its charge only closes the slide: startChambering) shows
+         * its slide locked back, from the last shot to the charge. Its script while it's empty; null shows the gun's own.
+         */
+        void showBoltLockedBack(const ReloadScript* script);
+
+        /**
          * After a bolt action's shot (the game's 'boltChargeStart'): every one of the script's WeaponBolt moves, the
          * others skipped, before it fires again. The gun keeps its rounds (isCycling: ManualReload holds the trigger back
          * meanwhile). False if the script has none.
@@ -82,6 +88,8 @@ namespace vreload
             bool closes = false;
             // the bolt worked after a shot, not a reload
             bool cycling = false;
+            // an empty pistol's slide shown locked back (showBoltLockedBack)
+            bool boltLockedBack = false;
             // in world space: where the hand should go now (the part to take, the path's end, the port), and the palm
             std::array<float, 3> targetWorld{};
             std::array<float, 3> palmWorld{};
@@ -103,6 +111,8 @@ namespace vreload
 
     private:
         bool startAt(const AmmoSnapshot& snap, const ReloadScript& script, std::size_t firstStep, bool cycling = false);
+        // the script's first WeaponBolt move after its last insert: the charge after a magazine
+        [[nodiscard]] static std::optional<std::size_t> chamberingStep(const ReloadScript& script);
         void throwOutRounds();
 
         struct Shown
@@ -142,6 +152,8 @@ namespace vreload
         std::chrono::steady_clock::duration _frameTime{};
         std::map<std::string, Shown> _shown;
         bool _flicked = false;
+        // the slide's copy is shown locked back (showBoltLockedBack)
+        bool _boltLockedBack = false;
         // the first step of a charge after a magazine (startChambering): worked by hand, never by a flick
         std::optional<std::size_t> _chamberStep;
         // the palm from the part when it was taken, for a move that goes by how far the hand moves

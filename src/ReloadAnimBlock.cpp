@@ -38,6 +38,11 @@ namespace vreload
         _blocking.store(blocking, std::memory_order_relaxed);
     }
 
+    void ReloadAnimBlock::setBlockingBoltCharge(const bool blocking)
+    {
+        _blockingBoltCharge.store(blocking, std::memory_order_relaxed);
+    }
+
     bool ReloadAnimBlock::takeBoltCharge()
     {
         return _boltCharged.exchange(false, std::memory_order_relaxed);
@@ -46,8 +51,9 @@ namespace vreload
     bool ReloadAnimBlock::hookNotify(RE::IAnimationGraphManagerHolder* holder, const RE::BSFixedString& eventName)
     {
         const std::string_view name{ eventName.c_str() ? eventName.c_str() : "" };
-        const bool block = _blocking.load(std::memory_order_relaxed) && isReloadEvent(name);
-        if (_stricmp(name.data(), "boltChargeStart") == 0) {
+        const bool boltCharge = _stricmp(name.data(), "boltChargeStart") == 0;
+        const bool block = boltCharge ? _blockingBoltCharge.load(std::memory_order_relaxed) : _blocking.load(std::memory_order_relaxed) && isReloadEvent(name);
+        if (boltCharge) {
             _boltCharged.store(true, std::memory_order_relaxed);
         }
         {

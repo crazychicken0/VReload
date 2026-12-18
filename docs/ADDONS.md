@@ -190,6 +190,10 @@ the last step is done; with a round left in the chamber, a bolt or charging hand
 A magazine gun keeps its magazine reload, but when it was fired dry, the magazine seated leaves it empty until the
 first `WeaponBolt` move after its script's last insert (the charging handle, the slide, the bolt) is worked.
 
+When that move only closes the bolt (`"closes": true`, a pistol's slide), the slide is shown locked back from the last
+shot until it's worked, as the script's `WeaponBolt` part is at the move's `t0`. A gun whose bolt rests forward when
+it's empty (a rifle, a submachine gun) needs the move that pulls it back first, then the one that closes it.
+
 A **bolt action** (a gun whose shot sends the player's animation graph `boltChargeStart`: the Hunting Rifle, the pipe
 bolt-action) has its bolt worked after every shot: each of its script's `WeaponBolt` moves in order, its other steps
 skipped, while the trigger is held back from the game; the gun keeps its rounds. The last round fired leaves it to the

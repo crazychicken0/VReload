@@ -103,7 +103,7 @@ namespace vreload
         return startAt(snap, script, 0);
     }
 
-    bool ScriptedReload::startChambering(const AmmoSnapshot& snap, const ReloadScript& script)
+    std::optional<std::size_t> ScriptedReload::chamberingStep(const ReloadScript& script)
     {
         std::size_t lastInsert = script.steps.size();
         for (std::size_t i = 0; i < script.steps.size(); ++i) {
@@ -112,18 +112,64 @@ namespace vreload
             }
         }
         if (lastInsert == script.steps.size()) {
-            return false;
+            return std::nullopt;
         }
         for (std::size_t i = lastInsert + 1; i < script.steps.size(); ++i) {
-            if (script.steps[i].kind == Kind::Move && script.steps[i].driver == "WeaponBolt") {
-                if (!startAt(snap, script, i)) {
-                    return false;
-                }
-                _chamberStep = i;
-                return true;
+            if (isBoltMove(script.steps[i])) {
+                return i;
             }
         }
-        return false;
+        return std::nullopt;
+    }
+
+    bool ScriptedReload::startChambering(const AmmoSnapshot& snap, const ReloadScript& script)
+    {
+        const auto step = chamberingStep(script);
+        if (!step || !startAt(snap, script, *step)) {
+            return false;
+        }
+        _chamberStep = step;
+        return true;
+    }
+
+    void ScriptedReload::showBoltLockedBack(const ReloadScript* script)
+    {
+        const auto step = script ? chamberingStep(*script) : std::nullopt;
+        auto* weapon = game::getWeaponNode();
+        auto* parent = MagazineVisuals::copiesParent();
+        // a charge that opens the bolt first (the submachine gun's) starts with it forward
+        auto* original = step && script->steps[*step].closes && weapon && parent && script->parts.contains("WeaponBolt") ? findPart(weapon, "WeaponBolt") : nullptr;
+        if (_boltLockedBack && (!original || _shown["WeaponBolt"].original.get() != original)) {
+            auto& shown = _shown["WeaponBolt"];
+            if (shown.original) {
+                RE::NiNodeUtils::SetVisible(shown.original.get(), true);
+            }
+            MagazineVisuals::detach(shown.copy.get());
+            _shown.erase("WeaponBolt");
+            _boltLockedBack = false;
+            _status.boltLockedBack = false;
+        }
+        if (!original) {
+            return;
+        }
+        auto& shown = _shown["WeaponBolt"];
+        if (!shown.original) {
+            shown.original.reset(original);
+            shown.copy = MagazineVisuals::copy(original, false);
+        }
+        if (!shown.copy) {
+            return;
+        }
+        if (!_boltLockedBack) {
+            _boltLockedBack = true;
+            _status.boltLockedBack = true;
+            logger::info("Scripted reload: '{}' is empty, its slide locked back", script->gun);
+        }
+        // where the charge takes it from, so it doesn't jump when the magazine seats
+        RE::NiNodeUtils::SetVisible(original, false);
+        MagazineVisuals::place(shown.copy.get(),
+            parent,
+            common::MatrixUtils::localToWorldTransform(weapon->world, script->parts.at("WeaponBolt").at(script->steps[*step].t0).pose));
     }
 
     bool ScriptedReload::hasBoltCycle(const ReloadScript& script)
@@ -453,6 +499,7 @@ namespace vreload
         _spent.clear();
         _status = {};
         _running = false;
+        _boltLockedBack = false;
         _ammoInHand = false;
         _ammoEngaged = false;
         _inserted = false;
@@ -479,6 +526,7 @@ namespace vreload
         }
         _running = false;
         _cycling = false;
+        _boltLockedBack = false;
         _chamberStep.reset();
         _grabbed = false;
         _ammoInHand = false;
