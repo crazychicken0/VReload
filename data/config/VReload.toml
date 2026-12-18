@@ -14,23 +14,24 @@
 # A Windows path goes in single quotes, where a backslash is just a backslash: 'Textures\VReload\icon.dds'.
 
 
-# Phase 0 probe: log the equipped weapon's loaded ammo to VReload.log when it changes.
+# Log the equipped weapon's loaded ammo to VReload.log when it changes.
 bAmmoLogEnabled = true
 
 # Also log a line every N seconds while a weapon is equipped; 0 logs only on change.
-fAmmoLogIntervalSec = 1.0
+fAmmoLogIntervalSec = 0.0
 
 
-# Phase 1 spike: log every change of the player's gun state (drawn, reloading, fire, ...).
+# Log every change of the player's gun state (drawn, reloading, fire, ...).
 bLogGunState = true
 
 # Undo the vanilla reload's refill: the reload animation still plays, but the magazine keeps
 # the rounds it had when the reload started.
 bVetoVanillaReload = false
 
-# Debug: set the magazine to empty, or fill it from the ammo you carry, without reloading.
-kEmptyMagBinding = { hand = "offhand", type = "longpress", button = "a" }
-kFillMagBinding = { hand = "offhand", type = "doublepress", button = "a" }
+# Debug: set the magazine to empty, or fill it from the ammo you carry, without reloading. Off unless you bind them, as
+# { hand = "offhand", type = "longpress", button = "a" }.
+kEmptyMagBinding = { type = "none" }
+kFillMagBinding = { type = "none" }
 
 
 # Manual reload: the game's reload button releases the magazine, the offhand takes a new one from the
@@ -174,4 +175,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 14
+iVersion = 15

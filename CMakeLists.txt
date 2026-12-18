@@ -182,7 +182,7 @@ string(REPLACE "/Ob2" "/Ob3" CMAKE_CXX_FLAGS_TRACY "${CMAKE_CXX_FLAGS_TRACY}")
 # (POST_BUILD_COPY_PLUGIN, COPY_PLUGIN_BASE_PATH), see external/FO4-CommonFramework/cmake/copy-to-game.cmake
 f4cf_copy_to_game(${PROJECT_NAME} DATA_DIRS "${ROOT_DIR}/data/mod")
 
-# >>> Target to package the mod into a versioned .7z file in build/package/, see cmake/package.cmake
+# >>> Target to package the mod into a versioned .zip file in build/package/, see cmake/package.cmake
 # Not part of a normal build, build it explicitly: `cmake --build build --config Release --target package_mod`
 # or a build preset with "targets": ["package_mod"]. It builds the plugin first when it is out of date.
 add_custom_target(package_mod

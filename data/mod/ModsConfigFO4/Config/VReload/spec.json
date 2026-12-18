@@ -28,7 +28,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Manual reloading for Fallout 4 VR. Early development: this build logs the loaded ammo and vanilla reloads, and tests setting the ammo count."
+          "text": "Reload every gun by hand: drop the empty magazine, take a new one from the pouch at your hip, seat it and rack the action. Other guns are worked step by step, with the part to take glowing and an arrow showing which way it goes."
         }
       ]
     },
@@ -68,7 +68,7 @@
   "pages": [
     {
       "pageDisplayName": "General",
-      "help": "Development settings.",
+      "help": "How reloading works, and settings for testing it.",
       "content": [
         {
           "type": "switcher",
@@ -225,7 +225,7 @@
           "valueType": "float",
           "text": "Ammo log interval",
           "help": "Also log a line every this many seconds while a weapon is equipped; 0 logs only on change.",
-          "default": 1.0,
+          "default": 0.0,
           "valueOptions": { "min": 0.0, "max": 10.0, "step": 0.5 },
           "storage": { "path": ["VReload", "fAmmoLogIntervalSec"] }
         },
@@ -249,14 +249,14 @@
           "type": "cf.inputBinding",
           "text": "Empty magazine (debug)",
           "help": "Sets the loaded ammo to 0 without reloading.",
-          "default": { "hand": "offhand", "type": "longpress", "button": "a" },
+          "default": { "type": "none" },
           "storage": { "path": ["VReload", "kEmptyMagBinding"] }
         },
         {
           "type": "cf.inputBinding",
           "text": "Fill magazine (debug)",
           "help": "Fills the magazine from the ammo you carry without reloading.",
-          "default": { "hand": "offhand", "type": "doublepress", "button": "a" },
+          "default": { "type": "none" },
           "storage": { "path": ["VReload", "kFillMagBinding"] }
         }
       ]

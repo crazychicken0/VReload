@@ -5,7 +5,8 @@
 Eject the magazine, grab a fresh one from your body, seat it in the gun and rack the action, instead of pressing a
 button. See [PLAN.md](PLAN.md) for the design and roadmap.
 
-**Status: Phase 0.** The plugin loads and logs the equipped weapon's loaded ammo; it does not change gameplay yet.
+Guns without a box magazine are worked step by step, as the game's own reload animation does it. The part to take glows,
+and an arrow shows which way it goes.
 
 Built on the [FO4 Common Framework](https://github.com/ArthurHub/FO4-CommonFramework).
 
@@ -32,8 +33,7 @@ With Mod Organizer 2: set `COPY_PLUGIN_BASE_PATH` in `CMakeUserPresets.json` to 
 `.../mods/VReload`) with `POST_BUILD_COPY_PLUGIN` on. Every build then copies the DLL to `F4SE/Plugins/` and `data/mod/`
 beside it. Enable the mod in MO2 and run `f4sevr_loader` from MO2.
 
-The log is `Documents\My Games\Fallout4VR\F4SE\VReload.log`. Phase 0 writes `Equipped:`, `Ammo changed:` and `Tick:`
-lines there.
+The log is `Documents\My Games\Fallout4VR\F4SE\VReload.log`.
 
 ## Configuration
 
@@ -42,8 +42,11 @@ live.
 
 | Key                   | Default | What it does                                                        |
 | --------------------- | ------- | ------------------------------------------------------------------- |
-| `bAmmoLogEnabled`     | `true`  | Log the equipped weapon's loaded ammo when it changes               |
-| `fAmmoLogIntervalSec` | `1.0`   | Also log every N seconds while a weapon is equipped; 0 = change only |
+| `bManualReload`       | `true`  | Reload by hand; off gives the game's own reload back                |
+| `bShowHints`          | `true`  | The part to take glows, and an arrow shows which way it goes        |
+| `fFlickSpeed`         | `400.0` | How hard a flick closes a break action or a cylinder (degrees/s)    |
+
+The file describes the rest.
 
 ## Building from source
 
