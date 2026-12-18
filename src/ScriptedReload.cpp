@@ -116,7 +116,11 @@ namespace vreload
         }
         for (std::size_t i = lastInsert + 1; i < script.steps.size(); ++i) {
             if (script.steps[i].kind == Kind::Move && script.steps[i].driver == "WeaponBolt") {
-                return startAt(snap, script, i);
+                if (!startAt(snap, script, i)) {
+                    return false;
+                }
+                _chamberStep = i;
+                return true;
             }
         }
         return false;
@@ -149,7 +153,12 @@ namespace vreload
         _step = firstStep;
         _progress = 0.0f;
         _soundsPlayed = 0;
+        _flicked = false;
         _grabbed = false;
+        // neither is followed while no reload runs: a grip still squeezed (on the magazine just seated) is not a new
+        // press, and the gun's turn since the last reload is not a flick
+        _gripWasDown = true;
+        _hasLastRotation = false;
         _ammoInHand = false;
         _ammoEngaged = false;
         _startedWithRounds = snap.ammoCount > 0;
@@ -184,6 +193,9 @@ namespace vreload
     void ScriptedReload::onFrameUpdate(const AmmoSnapshot& snap, const ReloadScript& script)
     {
         const auto now = std::chrono::steady_clock::now();
+        if (now - _lastFrame > std::chrono::milliseconds(100)) {
+            _hasLastRotation = false; // a pause (a menu): the gun's turn over it is not a flick
+        }
         _frameTime = _lastFrame.time_since_epoch().count() == 0 ? std::chrono::steady_clock::duration{}
                                                                 : (std::min)(now - _lastFrame, std::chrono::steady_clock::duration(std::chrono::milliseconds(100)));
         _lastFrame = now;
@@ -200,7 +212,8 @@ namespace vreload
 
         const auto& step = script.steps[_step];
         const float turnSpeed = gunTurnSpeed(weapon);
-        if (step.closes && step.kind == Kind::Move && !_flicked && !_grabbed && turnSpeed >= g_config.flickSpeed) {
+        // the charge after a magazine is begun by hand: seating one turns the gun as fast as a flick
+        if (step.closes && step.kind == Kind::Move && _chamberStep != _step && !_flicked && !_grabbed && turnSpeed >= g_config.flickSpeed) {
             _flicked = true;
             logger::info("Scripted reload: the {} closed with a flick ({:.0f} degrees a second)", step.driver, turnSpeed);
         }
@@ -252,6 +265,9 @@ namespace vreload
                 distanceBetween(*palm, toPoint(step.path.at(_progress))) < GRAB_RADIUS || (step.degrees > 0.0f && distanceBetween(*palm, step.pivot) < GRAB_RADIUS * 1.5f);
             if (down && !_gripWasDown && atPart) {
                 _grabbed = true;
+                // a pistol's whole charge is this one short move, within the grab's reach: it goes as far as the hand
+                // moves from where it took the slide, or a hand already at its end would finish it at once
+                _grabOffset = _chamberStep == _step && step.closes ? *palm - toPoint(step.path.at(_progress)) : RE::NiPoint3();
                 input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Tick);
                 logger::info("Scripted reload: took the {}", step.driver);
             }
@@ -288,7 +304,7 @@ namespace vreload
             _grabbed = false;
             return;
         }
-        const auto projection = step.path.project(fromPoint(*palm));
+        const auto projection = step.path.project(fromPoint(*palm - _grabOffset));
         if (projection.distance > LOSE_DISTANCE) {
             _grabbed = false;
             input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Stop);
@@ -398,6 +414,7 @@ namespace vreload
         _soundsPlayed = 0;
         _flicked = false;
         _grabbed = keepHold;
+        _grabOffset = {};
         _stepStart = std::chrono::steady_clock::now();
         _waitingOnInsert = _step < script.steps.size() && script.steps[_step].kind == Kind::Insert;
 
@@ -462,6 +479,7 @@ namespace vreload
         }
         _running = false;
         _cycling = false;
+        _chamberStep.reset();
         _grabbed = false;
         _ammoInHand = false;
         _ammoEngaged = false;

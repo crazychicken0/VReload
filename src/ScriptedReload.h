@@ -16,7 +16,7 @@ namespace vreload
      * - An "insert" step: the offhand takes the ammo from the pouch (ManualReload's pouch zone) and brings it to the
      *   path's last stretch, where it slides in as the hand pushes.
      * - A step that closes the gun (the barrels up, the cylinder in, a cover shut) is also done by flicking the gun
-     *   (fFlickSpeed), as with a real break action or revolver.
+     *   (fFlickSpeed), as with a real break action or revolver; not the first step of a charge after a magazine.
      *
      * While it runs, every moving part of the gun is shown as the animation has it at the moment the steps have reached:
      * the part itself is hidden and a copy of it is posed against the weapon (the engine's own animation would move the
@@ -142,6 +142,10 @@ namespace vreload
         std::chrono::steady_clock::duration _frameTime{};
         std::map<std::string, Shown> _shown;
         bool _flicked = false;
+        // the first step of a charge after a magazine (startChambering): worked by hand, never by a flick
+        std::optional<std::size_t> _chamberStep;
+        // the palm from the part when it was taken, for a move that goes by how far the hand moves
+        RE::NiPoint3 _grabOffset;
         // the rounds a break action or a cylinder threw out when it opened: hidden in its copy until the new ones are in
         std::vector<RE::NiPointer<RE::NiAVObject>> _spent;
         // a crank: the hand's last arm from the pivot (flattened on the axis) and the angle wound so far
