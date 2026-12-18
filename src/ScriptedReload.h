@@ -116,7 +116,8 @@ namespace vreload
         void poseParts(const ReloadScript& script, float t);
         void updateMove(const ReloadScript::Step& step, const RE::NiNode* weapon);
         void updateInsert(const ReloadScript::Step& step, const RE::NiNode* weapon, const ReloadScript& script);
-        void playSounds(const ReloadScript::Step& step, float from, float to);
+        // the step's sounds it has reached (progress), each once; started: the part has begun to move
+        void playSounds(const ReloadScript::Step& step, float progress, bool started);
 
         // the step's progress as a time of the animation
         [[nodiscard]] float animationTime(const ReloadScript& script) const;
@@ -125,6 +126,7 @@ namespace vreload
         std::uint32_t _formId = 0;
         std::size_t _step = 0;
         float _progress = 0.0f;
+        std::size_t _soundsPlayed = 0; // of the step's sounds
         bool _grabbed = false;
         bool _gripWasDown = false;
         bool _ammoInHand = false;

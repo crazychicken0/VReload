@@ -1,6 +1,7 @@
 #include "ScriptedReload.h"
 
 #include "Config.h"
+#include "GameSound.h"
 #include "ReloadSpike.h"
 #include "core/common/MatrixUtils.h"
 #include "core/game/PlayerNodes.h"
@@ -147,6 +148,7 @@ namespace vreload
         _formId = snap.weaponFormId;
         _step = firstStep;
         _progress = 0.0f;
+        _soundsPlayed = 0;
         _grabbed = false;
         _ammoInHand = false;
         _ammoEngaged = false;
@@ -197,7 +199,6 @@ namespace vreload
         }
 
         const auto& step = script.steps[_step];
-        const float before = _progress;
         const float turnSpeed = gunTurnSpeed(weapon);
         if (step.closes && step.kind == Kind::Move && !_flicked && !_grabbed && turnSpeed >= g_config.flickSpeed) {
             _flicked = true;
@@ -226,7 +227,7 @@ namespace vreload
             updateInsert(step, weapon, script);
             break;
         }
-        playSounds(step, before, _progress);
+        playSounds(step, _progress, _progress > 0.0f || _grabbed);
 
         poseParts(script, animationTime(script));
         _ammoVisuals.onFrameUpdate(_ammoPart, true, _ammoInHand && !_ammoEngaged);
@@ -364,6 +365,7 @@ namespace vreload
             _ammoOut = true;
         }
         _progress = 1.0f;
+        playSounds(step, 1.0f, true); // the rest of its sounds (an eject is done before the end of its path)
         poseParts(script, animationTime(script));
         if (step.opens) {
             throwOutRounds();
@@ -393,6 +395,7 @@ namespace vreload
             ++_step;
         }
         _progress = 0.0f;
+        _soundsPlayed = 0;
         _flicked = false;
         _grabbed = keepHold;
         _stepStart = std::chrono::steady_clock::now();
@@ -545,13 +548,17 @@ namespace vreload
         return step.t0 + step.path.timeAt(_progress) * (step.t1 - step.t0);
     }
 
-    void ScriptedReload::playSounds(const ReloadScript::Step& step, const float from, const float to)
+    void ScriptedReload::playSounds(const ReloadScript::Step& step, const float progress, const bool started)
     {
-        // the game's sounds of the step aren't played yet (no checked FO4VR address to play one by name): logged
-        for (const auto& sound : step.sounds) {
-            if (from < sound.at && sound.at <= to) {
-                logger::debug("Scripted reload: sound '{}' at {:.2f} of the step", sound.editorId, sound.at);
-            }
+        // the animation's sounds where it plays them in the step (in order of where: ReloadScripts sorts them), once the
+        // part has begun to move; at the gun, so they follow it
+        if (!started) {
+            return;
+        }
+        while (_soundsPlayed < step.sounds.size() && step.sounds[_soundsPlayed].at <= progress + 1e-4f) {
+            const auto& sound = step.sounds[_soundsPlayed++];
+            logger::debug("Scripted reload: sound '{}' at {:.2f} of the step", sound.editorId, sound.at);
+            GameSound::play(sound.editorId, game::getWeaponNode());
         }
     }
 

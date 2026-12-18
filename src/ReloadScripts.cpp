@@ -61,6 +61,7 @@ namespace
                 for (const auto& sound : s.at("sounds")) {
                     step.sounds.push_back({ sound.value("at", 0.0f), sound.value("sound", "") });
                 }
+                std::ranges::stable_sort(step.sounds, {}, &vreload::ReloadScript::Sound::at);
             }
             script.steps.push_back(std::move(step));
         }

@@ -1,6 +1,7 @@
 #include "ManualReload.h"
 
 #include "Config.h"
+#include "GameSound.h"
 #include "HandPlacement.h"
 #include "MagazineAddons.h"
 #include "MagazineTable.h"
@@ -35,6 +36,22 @@ namespace
 
     // the longest a magazine is taken to be, in the weapon's units: a bound larger than that is not the magazine's alone
     constexpr float MAX_MAG_LENGTH = 9.0f;
+
+    // the sound the gun's reload animation plays as its magazine comes out (Eject) or goes in (Insert): the first of the
+    // first such step's sounds in its reload script; none for a gun with no script
+    void playMagazineSound(const std::uint32_t weaponFormId, const vreload::ReloadScript::Kind kind)
+    {
+        const auto* script = vreload::ReloadScripts::find(weaponFormId);
+        if (!script) {
+            return;
+        }
+        for (const auto& step : script->steps) {
+            if (step.kind == kind && !step.sounds.empty()) {
+                vreload::GameSound::play(step.sounds.front().editorId, game::getWeaponNode());
+                return;
+            }
+        }
+    }
 
     // CommonLibF4's NiTransform starts with a zero rotation, not the identity
     RE::NiTransform identityTransform()
@@ -509,6 +526,7 @@ namespace vreload
         _chamberEmpty = snap.ammoCount == 0;
         ReloadSpike::setLoadedAmmo(snap, 0, "eject");
         input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
+        playMagazineSound(snap.weaponFormId, ReloadScript::Kind::Eject);
         // out along the line the game's animation slides it, then it falls
         RE::NiPoint3 slideOut;
         auto* weapon = game::getWeaponNode();
@@ -608,6 +626,7 @@ namespace vreload
     {
         _seatedAt = std::chrono::steady_clock::now();
         setState(State::Seated);
+        playMagazineSound(snap.weaponFormId, ReloadScript::Kind::Insert);
         // a gun fired dry: the charging handle is next, and the gun stays empty until it's worked
         if (const auto* script = g_config.scriptedReloads && _chamberEmpty ? ReloadScripts::find(snap.weaponFormId) : nullptr) {
             if (_scripted.startChambering(snap, *script)) {
