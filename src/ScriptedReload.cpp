@@ -87,6 +87,12 @@ namespace
     {
         return input::controllers().isPressHeldDown(input::Hand::Offhand, vr::k_EButton_Grip);
     }
+
+    // a step of the bolt (a bolt action's handle, a charging handle, a slide)
+    bool isBoltMove(const vreload::ReloadScript::Step& step)
+    {
+        return step.kind == Kind::Move && step.driver == "WeaponBolt";
+    }
 }
 
 namespace vreload
@@ -115,12 +121,28 @@ namespace vreload
         return false;
     }
 
-    bool ScriptedReload::startAt(const AmmoSnapshot& snap, const ReloadScript& script, const std::size_t firstStep)
+    bool ScriptedReload::hasBoltCycle(const ReloadScript& script)
+    {
+        return std::ranges::any_of(script.steps, isBoltMove);
+    }
+
+    bool ScriptedReload::startCycling(const AmmoSnapshot& snap, const ReloadScript& script)
+    {
+        const auto first = std::ranges::find_if(script.steps, isBoltMove);
+        if (_running || first == script.steps.end()) {
+            return false;
+        }
+        logger::info("Scripted reload: '{}' fired; the bolt is to be worked before the next shot ({} rounds left)", script.gun, snap.ammoCount);
+        return startAt(snap, script, static_cast<std::size_t>(first - script.steps.begin()), true);
+    }
+
+    bool ScriptedReload::startAt(const AmmoSnapshot& snap, const ReloadScript& script, const std::size_t firstStep, const bool cycling)
     {
         if (_running || firstStep >= script.steps.size()) {
             return false;
         }
         clear();
+        _cycling = cycling;
         _running = true;
         _formId = snap.weaponFormId;
         _step = firstStep;
@@ -133,7 +155,10 @@ namespace vreload
         _inserted = false;
         _ammoOut = false;
         _waitingOnInsert = script.steps[_step].kind == Kind::Insert;
-        ReloadSpike::setLoadedAmmo(snap, 0, "reload started");
+        // a bolt cycled keeps its rounds: ManualReload holds the trigger back until it closes
+        if (!_cycling) {
+            ReloadSpike::setLoadedAmmo(snap, 0, "reload started");
+        }
         suppressOffhandGrip(true);
         input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
 
@@ -363,6 +388,10 @@ namespace vreload
         _crankArm.reset();
         _crankWound = 0.0f;
         ++_step;
+        // a bolt cycled after a shot: the reload's other steps (the magazine, the rounds) aren't part of it
+        while (_cycling && _step < script.steps.size() && !isBoltMove(script.steps[_step])) {
+            ++_step;
+        }
         _progress = 0.0f;
         _flicked = false;
         _grabbed = keepHold;
@@ -383,11 +412,16 @@ namespace vreload
 
     void ScriptedReload::finish(const AmmoSnapshot& snap, const ReloadScript& script, const std::string_view why)
     {
-        const auto fill = (std::min)(snap.ammoCapacity, ReloadSpike::carriedAmmo());
-        ReloadSpike::setLoadedAmmo(snap, fill, "scripted reload done");
         input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Success);
         input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
-        logger::info("Scripted reload: '{}' done ({}), {} rounds loaded", script.gun, why, fill);
+        if (_cycling) {
+            logger::info("Scripted reload: '{}' bolt cycled ({}), {} rounds left", script.gun, why, snap.ammoCount);
+        } else {
+            const auto fill = (std::min)(snap.ammoCapacity, ReloadSpike::carriedAmmo());
+            ReloadSpike::setLoadedAmmo(snap, fill, "scripted reload done");
+            logger::info("Scripted reload: '{}' done ({}), {} rounds loaded", script.gun, why, fill);
+        }
+        _cycling = false;
         // the gun as the engine shows it; the dropped copies keep falling
         for (auto& [name, shown] : _shown) {
             if (shown.original) {
@@ -424,6 +458,7 @@ namespace vreload
             suppressOffhandGrip(false);
         }
         _running = false;
+        _cycling = false;
         _grabbed = false;
         _ammoInHand = false;
         _ammoEngaged = false;
@@ -576,6 +611,7 @@ namespace vreload
         _status.ammoInHand = _ammoInHand;
         _status.wantsPouch = wantsAmmoFromPouch();
         _status.closes = step.closes;
+        _status.cycling = _cycling;
         float at = _progress;
         if (step.kind == Kind::Insert) {
             at = _ammoEngaged ? 1.0f : step.path.progressWithLengthLeft(ENTRY_LENGTH);

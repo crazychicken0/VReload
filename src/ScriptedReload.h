@@ -37,6 +37,16 @@ namespace vreload
          */
         bool startChambering(const AmmoSnapshot& snap, const ReloadScript& script);
 
+        /**
+         * After a bolt action's shot (the game's 'boltChargeStart'): every one of the script's WeaponBolt moves, the
+         * others skipped, before it fires again. The gun keeps its rounds (isCycling: ManualReload holds the trigger back
+         * meanwhile). False if the script has none.
+         */
+        bool startCycling(const AmmoSnapshot& snap, const ReloadScript& script);
+
+        // whether the script's bolt is worked after each shot: it has WeaponBolt moves
+        [[nodiscard]] static bool hasBoltCycle(const ReloadScript& script);
+
         // every frame the gun is drawn and the manual reload runs it
         void onFrameUpdate(const AmmoSnapshot& snap, const ReloadScript& script);
 
@@ -49,6 +59,12 @@ namespace vreload
         [[nodiscard]] bool isRunning() const
         {
             return _running;
+        }
+
+        // a bolt is being cycled after a shot (startCycling): the gun mustn't fire until it closes
+        [[nodiscard]] bool isCycling() const
+        {
+            return _running && _cycling;
         }
 
         // what the reload is doing, copied each frame for devbench (a test steers the hand by it)
@@ -64,6 +80,8 @@ namespace vreload
             bool ammoInHand = false;
             bool wantsPouch = false;
             bool closes = false;
+            // the bolt worked after a shot, not a reload
+            bool cycling = false;
             // in world space: where the hand should go now (the part to take, the path's end, the port), and the palm
             std::array<float, 3> targetWorld{};
             std::array<float, 3> palmWorld{};
@@ -84,7 +102,7 @@ namespace vreload
         [[nodiscard]] static std::optional<RE::NiPoint3> offhandInWeapon(const RE::NiNode* weapon);
 
     private:
-        bool startAt(const AmmoSnapshot& snap, const ReloadScript& script, std::size_t firstStep);
+        bool startAt(const AmmoSnapshot& snap, const ReloadScript& script, std::size_t firstStep, bool cycling = false);
         void throwOutRounds();
 
         struct Shown
@@ -115,6 +133,8 @@ namespace vreload
         bool _inserted = false;
         bool _ammoOut = false;
         bool _waitingOnInsert = false;
+        // a bolt cycled after a shot: only the WeaponBolt moves, the gun's rounds kept
+        bool _cycling = false;
         std::chrono::steady_clock::time_point _stepStart;
         std::chrono::steady_clock::time_point _lastFrame;
         std::chrono::steady_clock::duration _frameTime{};

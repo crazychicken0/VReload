@@ -38,10 +38,18 @@ namespace vreload
         _blocking.store(blocking, std::memory_order_relaxed);
     }
 
+    bool ReloadAnimBlock::takeBoltCharge()
+    {
+        return _boltCharged.exchange(false, std::memory_order_relaxed);
+    }
+
     bool ReloadAnimBlock::hookNotify(RE::IAnimationGraphManagerHolder* holder, const RE::BSFixedString& eventName)
     {
         const std::string_view name{ eventName.c_str() ? eventName.c_str() : "" };
         const bool block = _blocking.load(std::memory_order_relaxed) && isReloadEvent(name);
+        if (_stricmp(name.data(), "boltChargeStart") == 0) {
+            _boltCharged.store(true, std::memory_order_relaxed);
+        }
         {
             std::scoped_lock lock(_seenMutex);
             if (_seen.emplace(name).second) {

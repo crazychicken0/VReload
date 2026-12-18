@@ -28,7 +28,10 @@ param(
     [switch]$ShowMiss,
     # a magazine gun's own reload (bScriptedReloads on, bScriptedReloadsForMagazines off) after it's fired dry: eject,
     # a magazine from the pouch seated at the mag well, then the charging handle its script asks for
-    [switch]$DryMagazine
+    [switch]$DryMagazine,
+    # a bolt action's bolt worked after a shot: one shot, a second pull that mustn't fire, the bolt cycled as the state
+    # asks, then a shot that must
+    [switch]$BoltCycle
 )
 
 $ErrorActionPreference = 'Stop'
@@ -120,6 +123,73 @@ if (-not $state.weapon.equipped) {
     throw 'No weapon equipped: the console commands did not take.'
 }
 
+# each step as the state asks for it, until the reload (or the bolt cycle) ends or the time is up: the last step reached
+function Complete-Steps([int]$Seconds)
+{
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    $lastStep = -1
+    $lastMiss = $null
+    $gunIn = $false
+    $handWorld = $null
+    while ((Get-Date) -lt $deadline) {
+        $state = Get-VReloadState
+        $s = $state.scriptedReload
+        if (-not $s.running) {
+            break
+        }
+        if ($s.step -ne $lastStep) {
+            Write-Host ("Step {0}/{1}: {2} {3}" -f $s.step, $s.steps, $s.kind, $s.driver)
+            $lastStep = $s.step
+        }
+        if ($s.wantsPouch) {
+            if ($null -eq $state.pouchWorld) {
+                throw 'The reload wants ammo from the pouch, but the state has no pouchWorld.'
+            }
+            Set-LeftGrip $false
+            Set-LeftHand $state.pouchWorld
+            $handWorld = @($state.pouchWorld)
+            Set-LeftGrip $true
+            Start-Sleep -Milliseconds 300
+            continue
+        }
+        if ($Flick -and $s.closes -and -not $s.grabbed) {
+            Write-Host '  flicking the gun up'
+            Invoke-Devbench 'input' @{ action = 'pose'; owner = $owner; hands = @{ primary = @{ node = 'hmdNode'; front = 40; pitch = 75 } } } | Out-Null
+            Start-Sleep -Milliseconds 1200
+            Invoke-Devbench 'input' @{ action = 'pose'; owner = $owner; hands = @{ primary = @{ node = 'hmdNode'; front = 40; pitch = 0 } } } | Out-Null
+            Start-Sleep -Milliseconds 1200
+            continue
+        }
+        # the wand goes where the palm should be: the palm sits a little off the wand, so move by the palm's miss
+        $miss = Get-Sub $s.targetWorld $s.palmWorld
+        if ($ShowMiss) { Write-Host ("  palm misses the target by {0:N1} (palm {1:N0},{2:N0},{3:N0})" -f (Get-Length $miss), $s.palmWorld[0], $s.palmWorld[1], $s.palmWorld[2]) }
+        if ($null -eq $handWorld) {
+            $handWorld = $s.palmWorld
+        }
+        # out of reach (the hand stops closing in): the gun comes in to the body, as a player would bring it
+        $missLength = Get-Length $miss
+        if ($null -ne $lastMiss -and $missLength -gt 20 -and [math]::Abs($missLength - $lastMiss) -lt 3 -and -not $gunIn) {
+            Write-Host '  out of reach: bringing the gun in'
+            Invoke-Devbench 'input' @{ action = 'pose'; owner = $owner; hands = @{ primary = @{ node = 'Chest'; root = 'player'; front = 15 } } } | Out-Null
+            Start-Sleep -Milliseconds 1200
+            $gunIn = $true
+            $handWorld = $null
+            $lastMiss = $null
+            continue
+        }
+        $lastMiss = $missLength
+        $handWorld = Get-Add $handWorld $miss
+        if (-not $s.grabbed -and $s.kind -eq 'move' -and (Get-Length $miss) -lt 6.0) {
+            # at the part: take it (a fresh squeeze)
+            Set-LeftGrip $false
+            Set-LeftGrip $true
+            continue
+        }
+        Set-LeftHand $handWorld
+    }
+    return $lastStep
+}
+
 # take over the hands in the ready pose, and press the magazine release (the primary grip)
 $hold = Invoke-Devbench 'input' @{ action = 'pose'; owner = $owner }
 $token = $hold.controlToken
@@ -128,12 +198,33 @@ if ($DryMagazine) {
     for ($shot = 0; $shot -lt 80 -and (Get-VReloadState).weapon.loaded -gt 0; $shot++) {
         Invoke-Devbench 'input' @{ action = 'press'; owner = $owner; hand = 'primary'; buttons = @('trigger'); durationMs = 80 } | Out-Null
         Start-Sleep -Milliseconds 300
+        # a bolt action: its bolt worked before the next shot
+        if ((Get-VReloadState).scriptedReload.cycling) {
+            Complete-Steps 30 | Out-Null
+            Set-LeftGrip $false
+        }
     }
     Write-Host "Fired dry: $((Get-VReloadState).weapon.loaded) left"
     Start-Sleep -Milliseconds 800
 }
-Invoke-Devbench 'input' @{ action = 'press'; owner = $owner; hand = 'primary'; buttons = @('grip'); durationMs = 150 } | Out-Null
-Start-Sleep -Milliseconds 500
+function Send-Shot
+{
+    Invoke-Devbench 'input' @{ action = 'press'; owner = $owner; hand = 'primary'; buttons = @('trigger'); durationMs = 80 } | Out-Null
+    Start-Sleep -Milliseconds 900
+}
+if ($BoltCycle) {
+    $before = (Get-VReloadState).weapon.loaded
+    Send-Shot
+    $state = Get-VReloadState
+    $cycleStarted = $state.scriptedReload.running -and $state.scriptedReload.cycling
+    $afterShot = $state.weapon.loaded
+    Send-Shot
+    $heldBack = (Get-VReloadState).weapon.loaded -eq $afterShot
+    Write-Host "Bolt cycle: $before -> $afterShot after a shot, cycle started: $cycleStarted, a second pull held back: $heldBack"
+} else {
+    Invoke-Devbench 'input' @{ action = 'press'; owner = $owner; hand = 'primary'; buttons = @('grip'); durationMs = 150 } | Out-Null
+    Start-Sleep -Milliseconds 500
+}
 if ($DryMagazine) {
     $state = Get-VReloadState
     Write-Host "Magazine reload: $($state.reload.manualReloadState)"
@@ -164,71 +255,19 @@ if ($DryMagazine) {
     Set-LeftGrip $false
 }
 
-$deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-$lastStep = -1
-$lastMiss = $null
-$gunIn = $false
-$handWorld = $null
-while ((Get-Date) -lt $deadline) {
-    $state = Get-VReloadState
-    $s = $state.scriptedReload
-    if (-not $s.running) {
-        break
-    }
-    if ($s.step -ne $lastStep) {
-        Write-Host ("Step {0}/{1}: {2} {3}" -f $s.step, $s.steps, $s.kind, $s.driver)
-        $lastStep = $s.step
-    }
-    if ($s.wantsPouch) {
-        if ($null -eq $state.pouchWorld) {
-            throw 'The reload wants ammo from the pouch, but the state has no pouchWorld.'
-        }
-        Set-LeftGrip $false
-        Set-LeftHand $state.pouchWorld
-        $handWorld = @($state.pouchWorld)
-        Set-LeftGrip $true
-        Start-Sleep -Milliseconds 300
-        continue
-    }
-    if ($Flick -and $s.closes -and -not $s.grabbed) {
-        Write-Host '  flicking the gun up'
-        Invoke-Devbench 'input' @{ action = 'pose'; owner = $owner; hands = @{ primary = @{ node = 'hmdNode'; front = 40; pitch = 75 } } } | Out-Null
-        Start-Sleep -Milliseconds 1200
-        Invoke-Devbench 'input' @{ action = 'pose'; owner = $owner; hands = @{ primary = @{ node = 'hmdNode'; front = 40; pitch = 0 } } } | Out-Null
-        Start-Sleep -Milliseconds 1200
-        continue
-    }
-    # the wand goes where the palm should be: the palm sits a little off the wand, so move by the palm's miss
-    $miss = Get-Sub $s.targetWorld $s.palmWorld
-    if ($ShowMiss) { Write-Host ("  palm misses the target by {0:N1} (palm {1:N0},{2:N0},{3:N0})" -f (Get-Length $miss), $s.palmWorld[0], $s.palmWorld[1], $s.palmWorld[2]) }
-    if ($null -eq $handWorld) {
-        $handWorld = $s.palmWorld
-    }
-    # out of reach (the hand stops closing in): the gun comes in to the body, as a player would bring it
-    $missLength = Get-Length $miss
-    if ($null -ne $lastMiss -and $missLength -gt 20 -and [math]::Abs($missLength - $lastMiss) -lt 3 -and -not $gunIn) {
-        Write-Host '  out of reach: bringing the gun in'
-        Invoke-Devbench 'input' @{ action = 'pose'; owner = $owner; hands = @{ primary = @{ node = 'Chest'; root = 'player'; front = 15 } } } | Out-Null
-        Start-Sleep -Milliseconds 1200
-        $gunIn = $true
-        $handWorld = $null
-        $lastMiss = $null
-        continue
-    }
-    $lastMiss = $missLength
-    $handWorld = Get-Add $handWorld $miss
-    if (-not $s.grabbed -and $s.kind -eq 'move' -and (Get-Length $miss) -lt 6.0) {
-        # at the part: take it (a fresh squeeze)
-        Set-LeftGrip $false
-        Set-LeftGrip $true
-        continue
-    }
-    Set-LeftHand $handWorld
-}
+$lastStep = Complete-Steps $TimeoutSeconds
 
 $state = Get-VReloadState
 Write-Host ("Reload {0}; loaded {1}/{2}" -f ($(if ($state.scriptedReload.running) { 'still running (timed out)' } else { 'ended' })), $state.weapon.loaded, $state.weapon.capacity)
 $passed = -not $state.scriptedReload.running -and $state.weapon.loaded -eq $state.weapon.capacity -and $lastStep -gt 0
+if ($BoltCycle) {
+    $cycled = $state.weapon.loaded
+    Set-LeftGrip $false
+    Send-Shot
+    $firesAgain = (Get-VReloadState).weapon.loaded -eq $cycled - 1
+    Write-Host "Bolt cycle: $cycled rounds after the cycle (want $afterShot), fires again: $firesAgain"
+    $passed = $cycleStarted -and $heldBack -and -not $state.scriptedReload.running -and $cycled -eq $afterShot -and $afterShot -eq $before - 1 -and $firesAgain -and $lastStep -gt 0
+}
 Write-Host ("RESULT {0} {1} '{2}' loaded {3}/{4}, reached step {5}" -f $Gun, $(if ($passed) { 'PASS' } else { 'FAIL' }), $state.weapon.name, $state.weapon.loaded, $state.weapon.capacity, $lastStep)
 if ($token) {
     Invoke-Devbench 'input' @{ action = 'stop'; owner = $owner; controlToken = $token } | Out-Null

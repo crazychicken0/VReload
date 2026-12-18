@@ -190,6 +190,18 @@ the last step is done; with a round left in the chamber, a bolt or charging hand
 A magazine gun keeps its magazine reload, but when it was fired dry, the magazine seated leaves it empty until the
 first `WeaponBolt` move after its script's last insert (the charging handle, the slide, the bolt) is worked.
 
+A **bolt action** (a gun whose shot sends the player's animation graph `boltChargeStart`: the Hunting Rifle, the pipe
+bolt-action) has its bolt worked after every shot: each of its script's `WeaponBolt` moves in order, its other steps
+skipped, while the trigger is held back from the game; the gun keeps its rounds. The last round fired leaves it to the
+reload's own bolt steps. On a gun reloaded step by step, the magazine release during the cycle starts the reload
+instead.
+
+A turning bolt is taken by its handle's knob, not the middle of its bounds (which `build_reloads.py` takes, a hand's
+length in front of the handle): `tools/reload-anims/bolt_handles.py <script filter> <mesh>` measures the knob from the
+mesh holding the `WeaponBolt` node (the bolt's vertices farthest from the axis it turns about), writes it as the bolt's
+`point`, and redraws the script's bolt steps along it. Its docstring lists the meshes measured for the vanilla guns.
+Run it after `build_reloads.py`, for a bolt action of a modded gun too.
+
 ### The format
 
 ```json

@@ -57,6 +57,7 @@ namespace vreload
 
         devbench::setStateProvider<VReloadState>(
             "weapon: the equipped weapon's name, its ammo type, and the rounds loaded out of the magazine capacity; scriptedReload: the step-by-step reload's step, its progress, "
+            "whether it is a bolt action's bolt worked after a shot (cycling: the trigger is held back until it closes), "
             "and in world space where the offhand should go (targetWorld) and where its palm is (palmWorld); crank: a hand-cranked gun's (the laser musket's) crank, always live: "
             "its pivot, axis and handle in world space, whether held, its angle, the winding toward the next charge and the charges wound; magazineSlide: the line a gun's "
             "magazine "
@@ -108,6 +109,7 @@ namespace vreload
                             { "ammoInHand", state.scripted.ammoInHand },
                             { "wantsPouch", state.scripted.wantsPouch },
                             { "closes", state.scripted.closes },
+                            { "cycling", state.scripted.cycling },
                             { "targetWorld", state.scripted.targetWorld },
                             { "palmWorld", state.scripted.palmWorld } } },
                     { "crank",

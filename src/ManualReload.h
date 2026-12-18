@@ -126,6 +126,11 @@ namespace vreload
         // the magazine came out of a gun fired dry: nothing in the chamber, so the next one seated needs the charging
         // handle worked (its script's bolt steps, _scripted) before the gun fires
         bool _chamberEmpty = false;
+        // a bolt action fired (the game's 'boltChargeStart'): when, and the rounds then, until the shot's round is gone
+        // from the count and the bolt cycle starts
+        std::optional<std::chrono::steady_clock::time_point> _boltChargedAt;
+        std::uint32_t _boltChargedRounds = 0;
+        void updateBoltCycle(const AmmoSnapshot& snap, bool boltCharged);
         std::optional<RE::NiPoint3> _pouchWorld;
         std::optional<RE::NiPoint3> _magWellWorld;
         // the magazine in hand's slide into the gun, while it is carried to a gun that has one

@@ -4,6 +4,7 @@
 #include "HandPlacement.h"
 #include "MagazineAddons.h"
 #include "MagazineTable.h"
+#include "ReloadAnimBlock.h"
 #include "ReloadScripts.h"
 #include "ReloadSpike.h"
 #include "core/common/MatrixUtils.h"
@@ -23,6 +24,8 @@ namespace
 
     // how long after a seat the magazine release is ignored
     constexpr auto SEAT_EJECT_LOCKOUT = std::chrono::milliseconds(500);
+    // the longest a bolt action's shot waits for its round to leave the count before its bolt cycle starts
+    constexpr auto BOLT_CHARGE_WAIT = std::chrono::milliseconds(250);
 
     // the node of the weapon's mesh the magazine mounts at, by the names the meshes give it, the attach point first
     constexpr std::array<std::string_view, 3> MAG_NODE_NAMES{ "P-Mag", "WeaponMagazine", "CON_Magazine" };
@@ -163,12 +166,15 @@ namespace vreload
     void ManualReload::onFrameUpdate(const AmmoSnapshot& snap, const ReloadSpike& spike, const bool enabled)
     {
         const bool managed = enabled && snap.hasWeapon && snap.ammoCapacity > 0;
+        // taken every frame, so a shot while unmanaged isn't seen later
+        const bool boltCharged = ReloadAnimBlock::takeBoltCharge();
 
         // a weapon drawn keeps the count it was put away with (the spike's re-equip veto): an empty one has no magazine
         if (snap.weaponFormId != _weaponFormId) {
             _weaponFormId = snap.weaponFormId;
             _state = snap.ammoCount == 0 ? State::Ejected : State::Seated;
             _chamberEmpty = snap.ammoCount == 0;
+            _boltChargedAt.reset();
         }
 
         // in a menu the buttons are the menu's (grip is its back button), and the gun still counts as drawn there
@@ -199,9 +205,11 @@ namespace vreload
             return;
         }
 
+        updateBoltCycle(snap, boltCharged);
+
         // the game never sees its reload button, so it never plays its reload; and while the gun is empty it never sees
-        // the trigger either, as a pull on an empty gun starts its auto-reload
-        updateSuppression(true, snap.ammoCount == 0);
+        // the trigger either, as a pull on an empty gun starts its auto-reload; nor while a bolt action's bolt is open
+        updateSuppression(true, snap.ammoCount == 0 || _scripted.isCycling());
 
         // the gun's magazine and its well this frame, before anything acts on them
         auto* magWellAnchor = updateMagWellAnchor(snap);
@@ -331,6 +339,31 @@ namespace vreload
         updateSlideStatus(hold);
     }
 
+    void ManualReload::updateBoltCycle(const AmmoSnapshot& snap, const bool boltCharged)
+    {
+        // the event can come a frame before or after the shot's round leaves the count: the cycle starts once it has
+        // (else after a moment), so a reload started in between doesn't count the round
+        const auto now = std::chrono::steady_clock::now();
+        if (boltCharged) {
+            _boltChargedAt = now;
+            _boltChargedRounds = snap.ammoCount;
+        }
+        if (!_boltChargedAt || (snap.ammoCount >= _boltChargedRounds && now - *_boltChargedAt < BOLT_CHARGE_WAIT)) {
+            return;
+        }
+        _boltChargedAt.reset();
+        const auto* script = g_config.scriptedReloads ? ReloadScripts::find(snap.weaponFormId) : nullptr;
+        if (!script || !ScriptedReload::hasBoltCycle(*script) || _scripted.isRunning()) {
+            return;
+        }
+        if (snap.ammoCount == 0) {
+            // the last round: the bolt is worked when the next magazine (or rounds) goes in
+            logger::info("Manual reload: '{}' fired its last round", script->gun);
+            return;
+        }
+        _scripted.startCycling(snap, *script);
+    }
+
     void ManualReload::updateSlideStatus(const ReloadScript::MagazineHold* hold)
     {
         _slideStatus = {};
@@ -386,8 +419,11 @@ namespace vreload
             return;
         }
         _crank.clear();
-        // the magazine release starts the reload
+        // the magazine release starts the reload; with the bolt being cycled after a shot, the reload takes over from it
         if (input::controllers().check(g_config.magReleaseBinding)) {
+            if (_scripted.isCycling()) {
+                _scripted.clear();
+            }
             if (!_scripted.start(snap, script)) {
                 input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
             }
