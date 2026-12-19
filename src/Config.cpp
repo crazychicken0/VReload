@@ -63,6 +63,17 @@ namespace vreload
         manualReload = config[DEFAULT_SECTION]["bManualReload"].value_or(true);
         recordHoldsForAllGuns = config[DEFAULT_SECTION]["bRecordHoldsForAllGuns"].value_or(false);
         showHints = config[DEFAULT_SECTION]["bShowHints"].value_or(true);
+        const auto colorText = config[DEFAULT_SECTION]["sHintColor"].value_or(std::string("green"));
+        const auto color = parseHintColor(colorText);
+        if (!color) {
+            logger::warn("Config: sHintColor '{}' is neither a color's name nor \"#RRGGBB\"; the default is used", colorText);
+        }
+        hintColor = color.value_or(DEFAULT_HINT_COLOR);
+        manualBolt = config[DEFAULT_SECTION]["bManualBolt"].value_or(true);
+        cockRevolvers = config[DEFAULT_SECTION]["bCockRevolvers"].value_or(true);
+        cockHammerBinding = getInputBindingValue(config, DEFAULT_SECTION, "kCockHammerBinding", DEFAULT_COCK_HAMMER_BINDING);
+        rackWhenEmpty = config[DEFAULT_SECTION]["bRackWhenEmpty"].value_or(true);
+        _installerChoices = config[DEFAULT_SECTION]["sInstallerChoices"].value_or(std::string());
         rockReloadButton = config[DEFAULT_SECTION]["bRockReloadButton"].value_or(true);
         testAllGuns = config[DEFAULT_SECTION]["bTestAllGuns"].value_or(false);
         testGunNumber = config[DEFAULT_SECTION]["iTestGunNumber"].value_or(1);
@@ -118,6 +129,63 @@ namespace vreload
                 }
             }
         }
+    }
+
+    void Config::applyInstallerChoices(const std::filesystem::path& folder)
+    {
+        std::vector<std::filesystem::path> files;
+        std::error_code error;
+        for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
+            if (entry.is_regular_file() && entry.path().extension() == ".toml") {
+                files.push_back(entry.path());
+            }
+        }
+        if (files.empty()) {
+            // installed without the installer
+            return;
+        }
+        std::ranges::sort(files);
+
+        std::string choices;
+        std::vector<config::ConfigEntry> changed;
+        for (const auto& file : files) {
+            std::ifstream stream(file);
+            const std::string text((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+            const auto parsed = common::parseToml(text, file.filename().string());
+            if (!parsed) {
+                logger::warn("Installer choices: {}", parsed.error());
+                continue;
+            }
+            const auto* section = (*parsed)[DEFAULT_SECTION].as_table();
+            if (!section) {
+                continue;
+            }
+            for (const auto& [key, node] : *section) {
+                std::optional<config::ConfigValue> value;
+                std::string shown;
+                if (const auto flag = node.value_exact<bool>()) {
+                    value = *flag;
+                    shown = *flag ? "true" : "false";
+                } else if (const auto string = node.value_exact<std::string>()) {
+                    value = *string;
+                    shown = *string;
+                } else {
+                    continue;
+                }
+                const auto choice = std::format("{}={};", key.str(), shown);
+                choices += choice;
+                if (!(";" + _installerChoices).contains(";" + choice)) {
+                    changed.push_back({ DEFAULT_SECTION, std::string(key.str()), *value });
+                }
+            }
+        }
+        if (changed.empty()) {
+            return;
+        }
+        logger::info("Installer choices: {} applied ({})", changed.size(), choices);
+        changed.push_back({ DEFAULT_SECTION, "sInstallerChoices", choices });
+        saveConfigValues(changed);
+        reload();
     }
 
     void Config::saveMagHold(const std::string& magazineKey, const RE::NiTransform& hold)

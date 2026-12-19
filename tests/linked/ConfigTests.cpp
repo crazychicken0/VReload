@@ -15,4 +15,9 @@ TEST_CASE("Config: the shipped config loads with its values")
     CHECK(config.ammoLogEnabled);
     CHECK(f4cf::common::fEqual(config.ammoLogIntervalSec, 0.0f));
     CHECK(config.rockReloadButton);
+    CHECK(config.hintColor == vreload::DEFAULT_HINT_COLOR);
+    CHECK(config.manualBolt);
+    CHECK(config.cockRevolvers);
+    CHECK(config.cockHammerBinding == vreload::Config::DEFAULT_COCK_HAMMER_BINDING);
+    CHECK(config.rackWhenEmpty);
 }

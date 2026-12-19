@@ -2,6 +2,7 @@
 
 #include "AmmoProbe.h"
 #include "CrankCharge.h"
+#include "HammerCock.h"
 #include "MagazineSlide.h"
 #include "MagazineVisuals.h"
 #include "ReloadScripts.h"
@@ -140,6 +141,10 @@ namespace vreload
         std::optional<std::chrono::steady_clock::time_point> _boltChargedAt;
         std::uint32_t _boltChargedRounds = 0;
         void updateBoltCycle(const AmmoSnapshot& snap, bool boltCharged);
+        // a single-action revolver's hammer, cocked by hand after each shot
+        HammerCock _hammer;
+        // the drawn gun's script when its hammer is cocked by hand (bCockRevolvers); else null
+        [[nodiscard]] static const ReloadScript* hammerScript(const ReloadScript* script);
         std::optional<RE::NiPoint3> _pouchWorld;
         std::optional<RE::NiPoint3> _magWellWorld;
         // the magazine in hand's slide into the gun, while it is carried to a gun that has one
@@ -163,6 +168,12 @@ namespace vreload
         [[nodiscard]] std::optional<RE::NiPoint3> pouchWorld() const
         {
             return _pouchWorld;
+        }
+
+        // a revolver's hammer is down, to be cocked (devbench's state)
+        [[nodiscard]] const HammerCock::Status& hammerStatus() const
+        {
+            return _hammer.status();
         }
 
         [[nodiscard]] const ScriptedReload::Status& scriptedStatus() const

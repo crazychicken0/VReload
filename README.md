@@ -54,6 +54,10 @@ live.
 | --------------------- | ------- | ------------------------------------------------------------------- |
 | `bManualReload`       | `true`  | Reload by hand; off gives the game's own reload back                |
 | `bShowHints`          | `true`  | The part to take glows, and an arrow shows which way it goes        |
+| `sHintColor`          | `"green"` | The glow and the arrow: green, blue, amber, red, pink, white or `#RRGGBB` |
+| `bManualBolt`         | `true`  | A bolt action's bolt is worked by hand after every shot             |
+| `bCockRevolvers`      | `true`  | A revolver's hammer is cocked by hand: stick back, or fan it with the other hand |
+| `bRackWhenEmpty`      | `true`  | A gun reloaded from empty has to be racked                          |
 | `bRockReloadButton`   | `true`  | With ROCK installed, A releases the magazine instead of the grip    |
 | `fFlickSpeed`         | `400.0` | How hard a flick closes a break action or a cylinder (degrees/s)    |
 

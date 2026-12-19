@@ -34,6 +34,7 @@ namespace vreload
             std::vector<Sound> sounds;
             bool closes = false; // brings its part back to rest: a flick of the gun does it too
             bool opens = false; // opens onto the loading (a break action's barrels, a cylinder): falls open by itself, its rounds thrown out
+            bool slap = false; // closed by a slap of the open hand too, with no grip (a latch)
             bool springs = false; // a spring closes it (a slide, a charging handle): let go, it goes home by itself
             // a crank (degrees > 0): the part turns this far about the axis through the pivot (weapon space), and the
             // hand winds it, followed by the angle it goes round
@@ -80,6 +81,10 @@ namespace vreload
         };
 
         std::optional<Crank> crank;
+
+        // a single-action revolver's hammer: its part, cocked by hand after each shot (HammerCock); empty for none
+        std::string hammer;
+        std::string hammerSound; // what the game plays as it cocks
 
         // how the game's first-person reload animation holds the gun's parts with the left hand (tools/reload-anims/
         // hand_holds.py), in the weapon's space and the game's matrix convention

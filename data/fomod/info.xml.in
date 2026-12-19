@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fomod>
+  <Name>VReload</Name>
+  <Author>CrazyChicken</Author>
+  <Version>@PROJECT_VERSION@</Version>
+  <Description>Physical reloading for Fallout 4 VR.</Description>
+  <Website>https://github.com/crazychicken0/VReload</Website>
+</fomod>

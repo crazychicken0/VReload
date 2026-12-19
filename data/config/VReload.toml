@@ -55,6 +55,21 @@ fFlickSpeed = 400.0
 
 # Show what the hand does next: the part to take glows, and once it's held an arrow shows which way it goes.
 bShowHints = true
+# Their color: "green", "blue", "amber", "red", "pink", "white", or any other as "#RRGGBB".
+sHintColor = "green"
+
+# Bolt-action rifles: work the bolt by hand after every shot. Off, the gun cycles by itself, as in the base game.
+bManualBolt = true
+
+# Revolvers (the .44 and the pipe revolver) are single-action: cock the hammer after every shot by pulling the gun hand's
+# thumbstick back, or by swiping it back with the open off hand (hold the trigger while you swipe to fan it). Off, the
+# gun cocks itself, as in the base game.
+bCockRevolvers = true
+kCockHammerBinding = { hand = "primary", type = "axis", direction = "down" }
+
+# A gun with a magazine, reloaded from empty: work its charging handle or slide before it fires. Off, it is ready as soon
+# as the magazine is in.
+bRackWhenEmpty = true
 
 # Record how the game's own reload holds every gun's magazine, unattended: VReload gives you each gun in turn,
 # plays its reload and writes the hold under [VReload_MagHolds]. Takes a few minutes; stand somewhere safe.
@@ -82,6 +97,8 @@ kMagReleaseBinding = { hand = "primary", type = "press", button = "grip" }
 # the grip is left to ROCK, which can let go of the gun with it. Off, or with the release above on another button, the
 # release above is used. Heisenberg carries its own ROCK: with it the release above is used too.
 bRockReloadButton = true
+# Internal: the options picked in the installer, once they are applied. Installing with other options applies those.
+sInstallerChoices = ""
 # Set the mag well by hand: hold a magazine where it goes in on the gun drawn and press this. Saved for that
 # gun (and its grip) under [VReload_MagWells], and the magazine goes in.
 kMagWellSetBinding = { hand = "offhand", type = "press", button = "thumbstick" }
@@ -181,4 +198,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 17
+iVersion = 18

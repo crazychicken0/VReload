@@ -207,6 +207,7 @@ namespace vreload
         _progress = 0.0f;
         _soundsPlayed = 0;
         _flicked = false;
+        _slap.reset();
         _pulled = false;
         _grabOffset.reset();
         _grabbed = false;
@@ -357,6 +358,10 @@ namespace vreload
             const auto shown = _shown.find(step.driver);
             auto* part = shown == _shown.end() ? nullptr : shown->second.copy ? shown->second.copy.get() : shown->second.original.get();
             ReloadHints::showPart(part, at);
+            if (step.slap) {
+                // no grip to take it by: which way to slap it, at once
+                ReloadHints::showArrow(way(_progress, 1.0f));
+            }
         } else if (isLockedBack(script)) {
             if (_pulled) {
                 ReloadHints::showLabel("Let go", at);
@@ -375,10 +380,24 @@ namespace vreload
     {
         const auto palm = offhandInWeapon(weapon);
         if (!palm) {
+            _slap.reset();
             return;
         }
         const bool down = gripDown();
         if (!_grabbed) {
+            if (step.slap) {
+                const auto from = step.path.at(0.0f);
+                const auto to = step.path.at(1.0f);
+                if (_slap.update(fromPoint(*palm),
+                        step.path.at(_progress),
+                        { to[0] - from[0], to[1] - from[1], to[2] - from[2] },
+                        std::chrono::duration<float>(_frameTime).count())) {
+                    _flicked = true;
+                    input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Click);
+                    logger::info("Scripted reload: the {} slapped shut", step.driver);
+                    return;
+                }
+            }
             // a crank is taken anywhere round its handle's circle
             const bool atPart =
                 distanceBetween(*palm, toPoint(step.path.at(_progress))) < GRAB_RADIUS || (step.degrees > 0.0f && distanceBetween(*palm, step.pivot) < GRAB_RADIUS * 1.5f);
@@ -553,6 +572,7 @@ namespace vreload
         _progress = 0.0f;
         _soundsPlayed = 0;
         _flicked = false;
+        _slap.reset();
         _grabbed = keepHold;
         _grabOffset.reset();
         _pulled = false;

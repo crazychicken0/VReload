@@ -24,6 +24,8 @@ param(
     # close the gun's closing steps with a flick of the gun hand (tipped up), not the offhand (with fFlickSpeed lowered:
     # a pose turns the hand in about a second)
     [switch]$Flick,
+    # close the gun's last step with a slap of the open offhand, no grip (a laser rifle's latch, its step's "slap")
+    [switch]$Slap,
     # print how far the palm misses each target
     [switch]$ShowMiss,
     # a magazine gun's own reload (bScriptedReloads on, bScriptedReloadsForMagazines off) after it's fired dry: eject,
@@ -174,6 +176,20 @@ function Complete-Steps([int]$Seconds)
             Start-Sleep -Milliseconds 1200
             Invoke-Devbench 'input' @{ action = 'pose'; owner = $owner; hands = @{ primary = @{ node = 'hmdNode'; front = 40; pitch = 0 } } } | Out-Null
             Start-Sleep -Milliseconds 1200
+            continue
+        }
+        if ($Slap -and $s.closes -and -not $s.grabbed) {
+            Write-Host '  slapping it, the hand open'
+            Set-LeftGrip $false
+            $handWorld = if ($null -eq $handWorld) { $s.palmWorld } else { $handWorld }
+            # under the part, put right once, then up past it
+            foreach ($try in 1, 2) {
+                $s = (Get-VReloadState).scriptedReload
+                $handWorld = Get-Add $handWorld (Get-Sub (Get-Add $s.targetWorld @(0, 0, -14)) $s.palmWorld)
+                Set-LeftHand $handWorld
+            }
+            $handWorld = Get-Add $handWorld @(0, 0, 26)
+            Set-LeftHand $handWorld
             continue
         }
         # a slide pulled back: let go, and its spring does the rest

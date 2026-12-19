@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">
+  <moduleName>VReload</moduleName>
+  <moduleImage path="fomod\banner.png"/>
+  <requiredInstallFiles>
+    <folder source="F4SE" destination="F4SE" priority="0"/>
+    <folder source="Meshes" destination="Meshes" priority="0"/>
+    <folder source="ModsConfigFO4" destination="ModsConfigFO4" priority="0"/>
+    <folder source="Textures" destination="Textures" priority="0"/>
+  </requiredInstallFiles>
+  <installSteps order="Explicit">
+    <installStep name="Holograms">
+      <optionalFileGroups order="Explicit">
+        <group name="Hologram color" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="Green (default)">
+              <description>While you reload, the part to grab glows and an arrow shows which way it goes. In green.</description>
+              <files>
+                <file source="fomod\options\hologram-green.toml" destination="F4SE\Plugins\VReload\Installer\hologram.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Recommended"/></typeDescriptor>
+            </plugin>
+            <plugin name="Blue">
+              <description>While you reload, the part to grab glows and an arrow shows which way it goes. In blue.</description>
+              <files>
+                <file source="fomod\options\hologram-blue.toml" destination="F4SE\Plugins\VReload\Installer\hologram.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+            <plugin name="Amber">
+              <description>While you reload, the part to grab glows and an arrow shows which way it goes. In amber.</description>
+              <files>
+                <file source="fomod\options\hologram-amber.toml" destination="F4SE\Plugins\VReload\Installer\hologram.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+            <plugin name="Red">
+              <description>While you reload, the part to grab glows and an arrow shows which way it goes. In red.</description>
+              <files>
+                <file source="fomod\options\hologram-red.toml" destination="F4SE\Plugins\VReload\Installer\hologram.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+            <plugin name="Pink">
+              <description>While you reload, the part to grab glows and an arrow shows which way it goes. In pink.</description>
+              <files>
+                <file source="fomod\options\hologram-pink.toml" destination="F4SE\Plugins\VReload\Installer\hologram.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+            <plugin name="White">
+              <description>While you reload, the part to grab glows and an arrow shows which way it goes. In white.</description>
+              <files>
+                <file source="fomod\options\hologram-white.toml" destination="F4SE\Plugins\VReload\Installer\hologram.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+            <plugin name="No holograms">
+              <description>Nothing glows and no arrows are shown. For players who already know how each gun works.</description>
+              <files>
+                <file source="fomod\options\hologram-off.toml" destination="F4SE\Plugins\VReload\Installer\hologram.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+    <installStep name="Handling">
+      <optionalFileGroups order="Explicit">
+        <group name="Bolt-action rifles" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="Work the bolt by hand (default)">
+              <description>Bolt-action rifles don't fire again until you lift the bolt, pull it back and push it home.</description>
+              <files>
+                <file source="fomod\options\bolt-manual.toml" destination="F4SE\Plugins\VReload\Installer\bolt.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Recommended"/></typeDescriptor>
+            </plugin>
+            <plugin name="Automatic">
+              <description>The gun works its own bolt after every shot, as in the base game.</description>
+              <files>
+                <file source="fomod\options\bolt-auto.toml" destination="F4SE\Plugins\VReload\Installer\bolt.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+        <group name="Revolvers" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="Cock the hammer by hand (default)">
+              <description>The .44 and the pipe revolver don't fire again until you cock the hammer. Pull the gun hand's thumbstick back, or swipe the hammer back with your other hand.</description>
+              <files>
+                <file source="fomod\options\revolver-manual.toml" destination="F4SE\Plugins\VReload\Installer\revolver.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Recommended"/></typeDescriptor>
+            </plugin>
+            <plugin name="Automatic">
+              <description>The gun cocks itself after every shot, as in the base game.</description>
+              <files>
+                <file source="fomod\options\revolver-auto.toml" destination="F4SE\Plugins\VReload\Installer\revolver.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+        <group name="Guns reloaded from empty" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="Rack the gun by hand (default)">
+              <description>A gun with a magazine, reloaded from empty, needs its charging handle or slide worked before it fires.</description>
+              <files>
+                <file source="fomod\options\rack-manual.toml" destination="F4SE\Plugins\VReload\Installer\rack.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Recommended"/></typeDescriptor>
+            </plugin>
+            <plugin name="Automatic">
+              <description>The gun is ready as soon as the new magazine is in.</description>
+              <files>
+                <file source="fomod\options\rack-auto.toml" destination="F4SE\Plugins\VReload\Installer\rack.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+    <installStep name="Other mods">
+      <optionalFileGroups order="Explicit">
+        <group name="Magazine release with ROCK" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="A releases the magazine (default)">
+              <description>Only matters with ROCK installed and without Heisenberg. ROCK can let go of the gun with the grip, so A releases the magazine instead.</description>
+              <files>
+                <file source="fomod\options\rock-a.toml" destination="F4SE\Plugins\VReload\Installer\rock.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Recommended"/></typeDescriptor>
+            </plugin>
+            <plugin name="Grip releases the magazine">
+              <description>Only matters with ROCK installed and without Heisenberg. The grip releases the magazine, as without ROCK. Depending on your ROCK settings, it may also drop the gun.</description>
+              <files>
+                <file source="fomod\options\rock-grip.toml" destination="F4SE\Plugins\VReload\Installer\rock.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+  </installSteps>
+</config>

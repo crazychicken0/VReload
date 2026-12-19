@@ -55,6 +55,7 @@ namespace
             step.t1 = s.value("t1", 0.0f);
             step.closes = s.value("closes", false);
             step.opens = s.value("opens", false);
+            step.slap = s.value("slap", false);
             step.springs = s.value("springs", false);
             if (s.contains("degrees") && s.contains("pivot") && s.contains("axis")) {
                 step.degrees = s.at("degrees").get<float>();
@@ -86,6 +87,8 @@ namespace
             }
             script.parts.emplace(name, std::move(part));
         }
+        script.hammer = json.value("hammer", "");
+        script.hammerSound = json.value("hammerSound", "");
         if (json.contains("crank")) {
             const auto& c = json.at("crank");
             const auto point = [&](const char* key) {

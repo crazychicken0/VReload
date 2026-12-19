@@ -40,6 +40,7 @@ namespace
         vreload::GunTest::Status gunTest;
         bool frik = false;
         bool handPlaced = false;
+        vreload::HammerCock::Status hammer;
         bool rockReserved = false;
         bool rockReload = false;
         bool hasPouch = false;
@@ -67,7 +68,8 @@ namespace vreload
             "its pivot, axis and handle in world space, whether held, its angle, the winding toward the next charge and the charges wound; magazineSlide: the line a gun's "
             "magazine "
             "slides in along (its reload animation's): whether on it, how far out, the magazine's seat and the line's open end in world space, and where the controller holds the "
-            "magazine in hand (heldWorld: move the offhand by openWorld - heldWorld to put it on the line); rock: whether the offhand is reserved with ROCK and A releases the "
+            "magazine in hand (heldWorld: move the offhand by openWorld - heldWorld to put it on the line); hammer: a revolver's hammer to be cocked (the gun hand's stick back, "
+            "or the offhand's palm swiped from spurWorld toward cockedWorld); rock: whether the offhand is reserved with ROCK and A releases the "
             "magazine; handPlacement: whether FRIK's API places the offhand on a part it "
             "holds (the crank's knob, a magazine on its slide), and whether it does now; gunTest: bTestAllGuns, the gun lent to be tried (number of count) and whether it is in "
             "hand",
@@ -88,6 +90,7 @@ namespace vreload
                 state.gunTest = _gunTest.status();
                 state.frik = HandPlacement::hasFrik();
                 state.handPlaced = HandPlacement::isPlacing();
+                state.hammer = _manualReload.hammerStatus();
                 state.rockReserved = RockCompat::isReserved();
                 state.rockReload = RockCompat::usesRockReload();
                 if (const auto pouch = _manualReload.pouchWorld()) {
@@ -108,6 +111,11 @@ namespace vreload
                             { "reloading", state.reloading },
                             { "vanillaRefillsVetoed", state.vetoes },
                             { "manualReloadState", state.manualState } } },
+                    { "hammer",
+                        { { "down", state.hammer.down },
+                            { "spurWorld", state.hammer.spurWorld },
+                            { "cockedWorld", state.hammer.cockedWorld },
+                            { "palmWorld", state.hammer.palmWorld } } },
                     { "scriptedReload",
                         { { "running", state.scripted.running },
                             { "step", state.scripted.step },
@@ -161,6 +169,7 @@ namespace vreload
     void VReload::onGameLoaded()
     {
         _menus.init();
+        g_config.applyInstallerChoices(std::filesystem::path("Data") / "F4SE" / "Plugins" / "VReload" / "Installer");
         MagazineAddons::load();
         ReloadScripts::load();
         HandPlacement::initialize();

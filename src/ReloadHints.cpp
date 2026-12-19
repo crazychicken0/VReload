@@ -41,9 +41,11 @@ namespace
         return instance;
     }
 
-    render::Color green(const float alpha)
+    // the player's color for the hints (sHintColor)
+    render::Color hologram(const float alpha)
     {
-        return render::Color::rgba(26, 255, 128, static_cast<std::uint8_t>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f));
+        const auto& c = vreload::g_config.hintColor;
+        return render::Color::rgba(c[0], c[1], c[2], static_cast<std::uint8_t>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f));
     }
 
     // 0 to 1 and back
@@ -197,11 +199,11 @@ namespace vreload
                     const auto c = common::MatrixUtils::localToWorldPoint(object->world, (*triangles)[i + 2]);
                     // brighter where the surface turns away, so its shape reads
                     const float facing = std::abs(unit((b - a).Cross(c - a)).Dot(unit(viewer - a)));
-                    s.frame.addTriangle(a, b, c, green((0.18f + 0.32f * (1.0f - facing)) * (0.55f + 0.45f * glow)));
+                    s.frame.addTriangle(a, b, c, hologram((0.18f + 0.32f * (1.0f - facing)) * (0.55f + 0.45f * glow)));
                 }
             }
         }
-        addRing(grip, GRIP_RING + 0.5f * glow, 0.25f, green(0.45f + 0.45f * glow));
+        addRing(grip, GRIP_RING + 0.5f * glow, 0.25f, hologram(0.45f + 0.45f * glow));
     }
 
     void ReloadHints::showArrow(std::vector<RE::NiPoint3> way)
@@ -237,24 +239,24 @@ namespace vreload
             const auto from = way[i - 1] + offset;
             const auto to = way[i] + offset;
             const auto side = sideOf(from, to - from) * (ARROW_WIDTH * 0.5f);
-            const auto tail = green(0.15f + 0.65f * static_cast<float>(i - 1) / last);
-            const auto tip = green(0.15f + 0.65f * static_cast<float>(i) / last);
+            const auto tail = hologram(0.15f + 0.65f * static_cast<float>(i - 1) / last);
+            const auto tip = hologram(0.15f + 0.65f * static_cast<float>(i) / last);
             frame.addQuad(from - side, from + side, to + side, to - side, tail, tail, tip, tip);
         }
         const auto neck = way.back() + offset;
         const auto side = sideOf(neck, direction) * (ARROW_HEAD_WIDTH * 0.5f);
-        frame.addTriangle(neck - side, neck + side, neck + direction * ARROW_HEAD_LENGTH, green(0.9f));
+        frame.addTriangle(neck - side, neck + side, neck + direction * ARROW_HEAD_LENGTH, hologram(0.9f));
     }
 
     void ReloadHints::showSpot(const RE::NiPoint3& center)
     {
         const float glow = pulse();
-        addRing(center, SPOT_RING - 1.0f * glow, 0.3f, green(0.4f + 0.5f * glow));
+        addRing(center, SPOT_RING - 1.0f * glow, 0.3f, hologram(0.4f + 0.5f * glow));
     }
 
     void ReloadHints::showLabel(const std::string_view text, const RE::NiPoint3& at)
     {
-        state().frame.addBillboardText(text, at + RE::NiPoint3(0.0f, 0.0f, ARROW_LIFT + 2.5f), green(0.95f), 1.6f);
+        state().frame.addBillboardText(text, at + RE::NiPoint3(0.0f, 0.0f, ARROW_LIFT + 2.5f), hologram(0.95f), 1.6f);
     }
 
     void ReloadHints::publish()

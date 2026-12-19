@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AmmoProbe.h"
+#include "HandSlap.h"
 #include "MagazineVisuals.h"
 #include "ReloadScripts.h"
 
@@ -162,6 +163,8 @@ namespace vreload
         std::chrono::steady_clock::time_point _lastFrame;
         std::chrono::steady_clock::duration _frameTime{};
         std::map<std::string, Shown> _shown;
+        // the open hand closing a latch (a step's slap)
+        HandSlap _slap{ 8.0f, 0.2f };
         bool _flicked = false;
         // the slide's copy is shown locked back (showBoltLockedBack)
         bool _boltLockedBack = false;

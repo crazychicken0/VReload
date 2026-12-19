@@ -144,6 +144,55 @@
           "storage": { "path": ["VReload", "bShowHints"] }
         },
         {
+          "type": "stepper",
+          "valueType": "string",
+          "text": "Hologram color",
+          "help": "The color of the glowing parts and arrows. The config file takes any other color too, as #RRGGBB.",
+          "default": "green",
+          "valueOptions": {
+            "options": [
+              { "value": "green", "text": "Green" },
+              { "value": "blue", "text": "Blue" },
+              { "value": "amber", "text": "Amber" },
+              { "value": "red", "text": "Red" },
+              { "value": "pink", "text": "Pink" },
+              { "value": "white", "text": "White" }
+            ]
+          },
+          "storage": { "path": ["VReload", "sHintColor"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Work the bolt after every shot",
+          "help": "Bolt-action rifles don't fire again until you work the bolt. Off, the gun cycles by itself.",
+          "default": true,
+          "storage": { "path": ["VReload", "bManualBolt"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Cock revolvers by hand",
+          "help": "The .44 and the pipe revolver don't fire again until you cock the hammer, with the binding below or by swiping it back with your open off hand. Hold the trigger while you swipe to fan it. Off, the gun cocks itself.",
+          "default": true,
+          "storage": { "path": ["VReload", "bCockRevolvers"] }
+        },
+        {
+          "type": "cf.inputBinding",
+          "text": "Cock the hammer",
+          "help": "Pull the gun hand's thumbstick back, like a thumb on the hammer.",
+          "default": { "hand": "primary", "type": "axis", "direction": "down" },
+          "storage": { "path": ["VReload", "kCockHammerBinding"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Rack the gun when it ran empty",
+          "help": "A gun with a magazine, reloaded from empty, needs its charging handle or slide worked before it fires. Off, it is ready as soon as the magazine is in.",
+          "default": true,
+          "storage": { "path": ["VReload", "bRackWhenEmpty"] }
+        },
+        {
           "type": "switcher",
           "valueType": "bool",
           "text": "Load the newest save at the main menu",

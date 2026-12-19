@@ -4,7 +4,7 @@ namespace vreload
 {
     /**
      * What the hand does next, drawn over the gun like a hologram (bShowHints): the part to take glows, its own mesh in
-     * a pulsing green, and once it's held an arrow shows which way it goes.
+     * a pulsing color (sHintColor), and once it's held an arrow shows which way it goes.
      *
      * Immediate mode, on the game thread: each show call adds to this frame, and publish(), once at the end of every
      * frame, hands it to the renderer and starts the next one.

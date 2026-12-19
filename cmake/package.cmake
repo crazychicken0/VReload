@@ -24,6 +24,10 @@ file(COPY "${TARGET_FILE}" DESTINATION "${PACKAGE_STAGE_PLUGINS_DIR}")
 # the license goes with the binary; the PDB stays beside the archive, to read a crash log of this build with
 file(COPY "${ROOT_DIR}/LICENSE" "${ROOT_DIR}/EXCEPTIONS.md" DESTINATION "${PACKAGE_STAGE_PLUGINS_DIR}/VReload")
 file(COPY "${TARGET_PDB_FILE}" DESTINATION "${PACKAGE_DIR}")
+# the installer mod managers run (FOMOD): its options are files of settings, which the mod applies to the player's config.
+# The mod's own files stay at the archive's root, so it can be installed by hand too
+file(COPY "${ROOT_DIR}/data/fomod/" DESTINATION "${PACKAGE_STAGE_DIR}/fomod" PATTERN "*.in" EXCLUDE)
+configure_file("${ROOT_DIR}/data/fomod/info.xml.in" "${PACKAGE_STAGE_DIR}/fomod/info.xml" @ONLY)
 
 # Drop any archive from an earlier build of the same version+date so a failed pack can't leave the
 # previous .zip sitting there looking like the new one, then fail the build if packing didn't work.

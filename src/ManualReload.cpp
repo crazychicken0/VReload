@@ -152,6 +152,7 @@ namespace vreload
 
     void ManualReload::reset()
     {
+        _hammer.clear();
         _state = State::Seated;
         _stateBeforeGrab = State::Seated;
         _weaponFormId = 0;
@@ -170,6 +171,7 @@ namespace vreload
     void ManualReload::onSessionUnloading()
     {
         updateOffhandWorking(false);
+        _hammer.clear();
         releaseMagazineHand();
         _visuals.clear();
         _scripted.clear();
@@ -206,9 +208,10 @@ namespace vreload
         if (pressed || released) {
             _rockReloadPressedAt = now;
         }
-        // with its bolt still to be worked after a shot the game refuses to reload the gun: the press itself then
-        if (pressed && _scripted.isCycling() && !isMenuOpen()) {
-            logger::info("Manual reload: magazine release by A, the bolt not worked yet");
+        // with its bolt still to be worked (or its hammer cocked) after a shot the game refuses to reload the gun: the
+        // press itself then
+        if (pressed && (_scripted.isCycling() || _hammer.isDown()) && !isMenuOpen()) {
+            logger::info("Manual reload: magazine release by A, the bolt or hammer not worked yet");
             _rockReloadPressedAt = {};
             return true;
         }
@@ -226,7 +229,8 @@ namespace vreload
         const bool working = managed && (_state == State::MagInHand || _scripted.isRunning() || _scripted.isCycling() || _crank.isWorking());
         _offhandWorking = working || (managed && _offhandWorking && input::controllers().isPressHeldDown(input::Hand::Offhand, vr::k_EButton_Grip));
         RockCompat::reserveOffhand(_offhandWorking);
-        HandPlacement::holdAtController(_offhandWorking && RockCompat::isHandMod());
+        // nor by the gun, when the hand comes to fan its hammer
+        HandPlacement::holdAtController((_offhandWorking || (managed && _hammer.isHandNear())) && RockCompat::isHandMod());
     }
 
     void ManualReload::updateGun(const AmmoSnapshot& snap, const ReloadSpike& spike, const bool enabled)
@@ -236,7 +240,8 @@ namespace vreload
         const bool boltCharged = ReloadAnimBlock::takeBoltCharge();
         // the game's own bolt animation after a shot: only on a gun with no script for the hand to work it by
         const auto* boltScript = managed && g_config.scriptedReloads ? ReloadScripts::find(snap.weaponFormId) : nullptr;
-        ReloadAnimBlock::setBlockingBoltCharge(boltScript && ScriptedReload::hasBoltCycle(*boltScript));
+        const auto* hammer = hammerScript(boltScript);
+        ReloadAnimBlock::setBlockingBoltCharge(hammer || (boltScript && g_config.manualBolt && ScriptedReload::hasBoltCycle(*boltScript)));
 
         // a weapon drawn keeps the count it was put away with (the spike's re-equip veto): an empty one has no magazine
         if (snap.weaponFormId != _weaponFormId) {
@@ -244,12 +249,18 @@ namespace vreload
             _state = snap.ammoCount == 0 ? State::Ejected : State::Seated;
             _chamberEmpty = snap.ammoCount == 0;
             _boltChargedAt.reset();
+            _hammer.clear();
             _scripted.showBoltLockedBack(nullptr);
+        }
+        // turned off with the hammer down: the gun fires again
+        if (managed && !hammer) {
+            _hammer.clear();
         }
 
         // in a menu the buttons are the menu's (grip is its back button), and the gun still counts as drawn there
         _slideStatus = {};
         if (!managed || !game::isWeaponDrawn() || isMenuOpen()) {
+            _hammer.pause();
             updateSuppression(false, false);
             releaseMagazineHand();
             // a gun put away ends a reload it was in (a menu only pauses it)
@@ -275,11 +286,23 @@ namespace vreload
             return;
         }
 
-        updateBoltCycle(snap, boltCharged);
+        if (!hammer) {
+            updateBoltCycle(snap, boltCharged);
+        } else if (boltCharged && !_scripted.isRunning()) {
+            _hammer.onShot();
+        }
+        if (hammer) {
+            if (_scripted.isRunning()) {
+                // the reload starts with the hammer pulled back, and shows it from there
+                _hammer.clear();
+            } else {
+                _hammer.onFrameUpdate(*hammer, snap.ammoCount > 0);
+            }
+        }
 
         // the game never sees its reload button, so it never plays its reload; and while the gun is empty it never sees
         // the trigger either, as a pull on an empty gun starts its auto-reload; nor while a bolt action's bolt is open
-        updateSuppression(!RockCompat::usesRockReload(), snap.ammoCount == 0 || _scripted.isCycling());
+        updateSuppression(!RockCompat::usesRockReload(), snap.ammoCount == 0 || _scripted.isCycling() || _hammer.holdsTrigger());
 
         // the gun's magazine and its well this frame, before anything acts on them
         auto* magWellAnchor = updateMagWellAnchor(snap);
@@ -409,8 +432,14 @@ namespace vreload
         // a pistol fired dry: its slide stays back until it's charged. With the magazine out the count is always 0, so the
         // chamber says; just after a seat the count is still the old one
         const bool firedDry = snap.ammoCount == 0 && (_chamberEmpty || (_state == State::Seated && std::chrono::steady_clock::now() - _seatedAt > SEAT_EJECT_LOCKOUT));
-        _scripted.showBoltLockedBack(g_config.scriptedReloads && firedDry ? ReloadScripts::find(snap.weaponFormId) : nullptr);
+        _scripted.showBoltLockedBack(g_config.scriptedReloads && g_config.rackWhenEmpty && firedDry ? ReloadScripts::find(snap.weaponFormId) : nullptr);
         updateSlideStatus(hold);
+    }
+
+    const ReloadScript* ManualReload::hammerScript(const ReloadScript* script)
+    {
+        // with no way to cock it the gun would never fire again
+        return script && !script->hammer.empty() && g_config.cockRevolvers && g_config.cockHammerBinding.isEnabled() ? script : nullptr;
     }
 
     void ManualReload::updateBoltCycle(const AmmoSnapshot& snap, const bool boltCharged)
@@ -427,7 +456,7 @@ namespace vreload
         }
         _boltChargedAt.reset();
         const auto* script = g_config.scriptedReloads ? ReloadScripts::find(snap.weaponFormId) : nullptr;
-        if (!script || !ScriptedReload::hasBoltCycle(*script) || _scripted.isRunning()) {
+        if (!script || !g_config.manualBolt || !ScriptedReload::hasBoltCycle(*script) || _scripted.isRunning()) {
             return;
         }
         if (snap.ammoCount == 0) {
@@ -685,7 +714,7 @@ namespace vreload
         setState(State::Seated);
         playMagazineSound(snap.weaponFormId, ReloadScript::Kind::Insert);
         // a gun fired dry: the charging handle is next, and the gun stays empty until it's worked
-        if (const auto* script = g_config.scriptedReloads && _chamberEmpty ? ReloadScripts::find(snap.weaponFormId) : nullptr) {
+        if (const auto* script = g_config.scriptedReloads && g_config.rackWhenEmpty && _chamberEmpty ? ReloadScripts::find(snap.weaponFormId) : nullptr) {
             if (_scripted.startChambering(snap, *script)) {
                 input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Click);
                 logger::info("Manual reload: magazine seated; the chamber is empty, the charging handle is next");
@@ -700,12 +729,14 @@ namespace vreload
 
     bool ManualReload::isMenuOpen()
     {
-        if (game::isGameMenuTakingInput(true)) {
+        const auto* ui = RE::UI::GetSingleton();
+        // a scope held to the eye is a menu too, with its own buttons, and the gun is still worked while it's open: only
+        // what makes any other menu take the input counts for it
+        if (game::isGameMenuTakingInput(!(ui && ui->GetMenuOpen("ScopeMenu")))) {
             return true;
         }
         // the Pip-Boy on the wrist and the favorites wheel don't pause the game, but their buttons are their own (grip
         // puts the weapon away on the wheel)
-        const auto* ui = RE::UI::GetSingleton();
         return ui && (ui->GetMenuOpen("PipboyMenu") || ui->GetMenuOpen("FavoritesMenu") || ui->GetMenuOpen("LooksMenu"));
     }
 

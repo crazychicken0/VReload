@@ -200,6 +200,14 @@ it's empty (a rifle, a submachine gun) needs the move that pulls it back first, 
 A closing move with `"springs": true` (a slide, a charging handle) is done by letting the part go: its spring takes it
 home. With no `WeaponBolt` move before it, the slide is locked back, and the hand pulls it back a little first to free it.
 
+A closing move with `"slap": true` (a laser rifle's latch) is also done by the open offhand hitting the part the way it
+goes, with no grip.
+
+A single-action revolver's script names the part that is its hammer, beside its `steps`: `"hammer": "WeaponExtra1"`, and
+`"hammerSound"`, the sound (by editor ID) it cocks with. After a shot the gun is then held until the player cocks it
+(`bCockRevolvers`). The steps need a `move` of that part that pulls the hammer back (its path's end is taken for where
+the fallen hammer is, its start for where it is cocked), and the gun a bolt animation after each shot, as the .44 has.
+
 Mark what drops out by itself as an `eject` and what comes from the pouch as an `insert`, not as moves: a move is
 something the hand takes hold of. `build_reloads.py` tells them apart by the part's name (`WeaponMagazine`); the vanilla
 guns it can't tell right are set by recipes in `tools/reload-anims/tune_reloads.py`, run after it, which is the place to

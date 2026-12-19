@@ -63,7 +63,7 @@ def insert(part, t0, t1):
 
 
 LASER = [move("WeaponExtra1", 0.95, 1.08), eject("WeaponMagazine", 1.05, 1.585), insert("WeaponMagazine", 1.589, 2.33),
-         move("WeaponExtra1", 2.70, 2.81, closes=True)]
+         move("WeaponExtra1", 2.70, 2.81, closes=True, slap=True)]
 GAMMA = [eject("WeaponMagazineChild1", 1.11, 1.62), eject("WeaponMagazineChild2", 1.65, 2.16), insert("WeaponMagazineChild2", 2.48, 3.25)]
 FLAMER = [eject("WeaponExtra3", 1.25, 1.87), insert("WeaponExtra3", 2.07, 2.83)]
 
@@ -106,6 +106,10 @@ RECIPES = {
 
 # guns whose steps are right, but whose bolt or slide a spring closes
 SPRINGS = ("00004822", "000DC8E7", "00024F55", "0015B043")
+
+# single-action revolvers, whose hammer is cocked by hand after each shot: its part, and the sound of the game's own
+# cocking animation (WPNBoltChargeReady.hkx)
+HAMMERS = {"000CE97D": ("WeaponExtra1", "WPNPistolFortyFourReloadCharge"), "0014831B": ("WeaponExtra1", "WPNHandmadePistolRevolverReloadCharge")}
 
 
 def lerp(a, b, k):
@@ -229,7 +233,7 @@ def main(argv):
         archive = argv[argv.index("--ba2") + 1]
     for name in sorted(os.listdir(SCRIPTS)):
         form = name[:8]
-        if form not in RECIPES and form not in SPRINGS:
+        if form not in RECIPES and form not in SPRINGS and form not in HAMMERS:
             continue
         path = os.path.join(SCRIPTS, name)
         with open(path, encoding="utf-8", newline="") as fh:
@@ -244,9 +248,11 @@ def main(argv):
                 script["parts"][part]["point"] = latch_point(script["parts"][part], mesh, shape, archive)
                 for s in script["steps"]:
                     s["path"] = path_of(script["parts"][s["driver"]], s["t0"], s["t1"])
-        else:
+        elif form in SPRINGS:
             last = [s for s in script["steps"] if s["driver"] == "WeaponBolt" and s.get("closes")][-1]
             last["springs"] = True
+        if form in HAMMERS:
+            script["hammer"], script["hammerSound"] = HAMMERS[form]
         text = json.dumps(script, separators=(",", ":") if '": ' not in raw[:200] else None, ensure_ascii=False, indent=1 if "\n " in raw[:200] else None)
         if "--print" in argv:
             show(name, script)

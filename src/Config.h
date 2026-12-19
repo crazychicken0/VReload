@@ -1,5 +1,6 @@
 #pragma once
 
+#include "HintColor.h"
 #include "Resources.h"
 #include "core/common/CommonUtils.h"
 #include "core/config/ConfigBase.h"
@@ -79,6 +80,19 @@ namespace vreload
 
         // the part the hand works next glows, and once it's held an arrow shows which way it goes (ReloadHints)
         bool showHints = true;
+        HintColor hintColor = DEFAULT_HINT_COLOR;
+
+        // a bolt action's bolt is worked after every shot; off, the game's own animation does it
+        bool manualBolt = true;
+        // a single-action revolver's hammer is cocked after every shot, by the gun hand's stick pulled back
+        bool cockRevolvers = true;
+        static inline const input::InputBinding DEFAULT_COCK_HAMMER_BINDING{ .hand = input::Hand::Primary,
+            .type = input::ActivationType::AxisDirection,
+            .axis = input::Axis::Thumbstick,
+            .direction = input::Direction::Down };
+        input::InputBinding cockHammerBinding = DEFAULT_COCK_HAMMER_BINDING;
+        // a magazine gun reloaded from empty has its charging handle or slide worked before it fires
+        bool rackWhenEmpty = true;
 
         // beside ROCK, whose reload button is A and whose grip lets go of the gun: A releases the magazine
         bool rockReloadButton = true;
@@ -86,9 +100,17 @@ namespace vreload
         // a test run with no one at the game: load the newest save from the main menu, once a run (VReload::autoLoadLastSave)
         bool autoLoadLastSave = false;
 
+        // the options picked in the mod's installer (the files it puts in the folder), saved into the config once: a choice
+        // that was already applied is left alone, so what the player changed since stays
+        void applyInstallerChoices(const std::filesystem::path& folder);
+
         static constexpr auto MAG_HOLDS_SECTION = "VReload_MagHolds";
         // saves a magazine's hold, and keeps it at once
         void saveMagHold(const std::string& magazineKey, const RE::NiTransform& hold);
+
+    private:
+        // the installer's choices applied last, "key=value;key=value"
+        std::string _installerChoices;
 
     protected:
         virtual void loadConfigInternal(const toml::table& config) override;
