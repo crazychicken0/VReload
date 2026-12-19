@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 4.2)
 # >>> Project
 set(NAME "VReload")
 set(FRIENDLY_NAME "VReload")
-set(VERSION 0.1.0)
+set(VERSION 0.2.0)
 
 message(">>> Start build for '${NAME}' v${VERSION}")
 
