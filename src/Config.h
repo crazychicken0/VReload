@@ -80,6 +80,9 @@ namespace vreload
         // the part the hand works next glows, and once it's held an arrow shows which way it goes (ReloadHints)
         bool showHints = true;
 
+        // beside ROCK, whose reload button is A and whose grip lets go of the gun: A releases the magazine
+        bool rockReloadButton = true;
+
         // a test run with no one at the game: load the newest save from the main menu, once a run (VReload::autoLoadLastSave)
         bool autoLoadLastSave = false;
 

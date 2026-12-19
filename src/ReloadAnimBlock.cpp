@@ -48,6 +48,11 @@ namespace vreload
         return _boltCharged.exchange(false, std::memory_order_relaxed);
     }
 
+    bool ReloadAnimBlock::takeReloadRequest()
+    {
+        return _reloadRequested.exchange(false, std::memory_order_relaxed);
+    }
+
     bool ReloadAnimBlock::hookNotify(RE::IAnimationGraphManagerHolder* holder, const RE::BSFixedString& eventName)
     {
         const std::string_view name{ eventName.c_str() ? eventName.c_str() : "" };
@@ -63,6 +68,9 @@ namespace vreload
             }
         }
         if (block) {
+            if (!boltCharge) {
+                _reloadRequested.store(true, std::memory_order_relaxed);
+            }
             logger::sampleInfo(2000, "Reload animation block: dropped the game's reload animation event");
             return false;
         }

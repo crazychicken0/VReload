@@ -62,6 +62,11 @@ namespace vreload
         _placing = false;
     }
 
+    void HandPlacement::holdAtController(const bool hold)
+    {
+        _atController = hold;
+    }
+
     void HandPlacement::blockTwoHandedHold(const bool block)
     {
         if (_frik) {
@@ -87,6 +92,11 @@ namespace vreload
         // the held hand follows the gun: its place is in the weapon's space, published each frame from where the weapon is
         auto* weapon = game::getWeaponNode();
         if (!_placing || !weapon || RE::VRSettings::IsLeftHandedMode()) {
+            RE::NiTransform tracked;
+            if (_atController && FRIKApiV2::inst->getTrackedHandTransform(FRIKApiV2::Hand::Offhand, FRIKApiV2::TrackedHandKind::FirstPersonHand, &tracked)) {
+                _published = FRIKApiV2::inst->setHandWorldTransform(TAG, FRIKApiV2::Hand::Offhand, tracked, PRIORITY);
+                return;
+            }
             if (_published) {
                 FRIKApiV2::inst->clearHandWorldTransform(TAG, FRIKApiV2::Hand::Offhand);
                 _published = false;

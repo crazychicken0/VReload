@@ -26,6 +26,9 @@ namespace vreload
         // since the last call
         static bool takeBoltCharge();
 
+        // whether the game asked for its reload (the dropped event) since the last call
+        static bool takeReloadRequest();
+
     private:
         static bool hookNotify(RE::IAnimationGraphManagerHolder* holder, const RE::BSFixedString& eventName);
 
@@ -33,6 +36,7 @@ namespace vreload
         inline static std::atomic<bool> _blocking = false;
         inline static std::atomic<bool> _blockingBoltCharge = false;
         inline static std::atomic<bool> _boltCharged = false;
+        inline static std::atomic<bool> _reloadRequested = false;
         inline static std::mutex _seenMutex;
         inline static std::set<std::string> _seen;
     };

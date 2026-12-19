@@ -45,6 +45,12 @@ namespace vreload
             return _status;
         }
 
+        // the offhand is at the handle, or has it
+        [[nodiscard]] bool isWorking() const
+        {
+            return _suppressed;
+        }
+
     private:
         void suppressGrip(bool suppress);
         void poseHandle(const ReloadScript& script, const ReloadScript::Crank& crank, RE::NiNode* weapon);

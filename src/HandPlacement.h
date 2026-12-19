@@ -28,6 +28,10 @@ namespace vreload
         // the hand back to the controller
         static void release();
 
+        // the hand drawn at the controller, whatever it touches, while no part has it: ROCK and Heisenberg stop a hand at the
+        // gun it reaches into, short of the part
+        static void holdAtController(bool hold);
+
         [[nodiscard]] static bool isPlacing()
         {
             return _placing;
@@ -42,6 +46,7 @@ namespace vreload
         inline static bool _frik = false;
         inline static bool _placing = false;
         inline static bool _published = false;
+        inline static bool _atController = false;
         inline static bool _blocked = false;
         inline static bool _suppressed = false;
         inline static RE::NiTransform _wristInWeapon;

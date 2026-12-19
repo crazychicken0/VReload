@@ -30,6 +30,13 @@ Built on the [FO4 Common Framework](https://github.com/ArthurHub/FO4-CommonFrame
   Without it, FRIK (which most VR players run) crashes a new game or a save load at `Fallout4VR.exe+0C9039C`
   ([FRIK #106](https://github.com/rollingrock/Fallout-4-VR-Body/issues/106)).
 
+## With ROCK or Heisenberg
+
+- **[ROCK](https://www.nexusmods.com/fallout4/mods/108881)** (0.91 and 1.0.4 tried): press **A** to release the magazine,
+  as ROCK reloads with A and can let go of the gun with the grip. `bRockReloadButton` turns that off.
+- **Heisenberg** (0.8.6 tried): the grip releases the magazine, as without it, also with ROCK installed beside it.
+  Heisenberg carries its own copy of ROCK, and ROCK's log then reports that some of its hooks could not be installed.
+
 ## Installation (dev builds)
 
 With Mod Organizer 2: set `COPY_PLUGIN_BASE_PATH` in `CMakeUserPresets.json` to an MO2 mod folder (e.g.
@@ -47,6 +54,7 @@ live.
 | --------------------- | ------- | ------------------------------------------------------------------- |
 | `bManualReload`       | `true`  | Reload by hand; off gives the game's own reload back                |
 | `bShowHints`          | `true`  | The part to take glows, and an arrow shows which way it goes        |
+| `bRockReloadButton`   | `true`  | With ROCK installed, A releases the magazine instead of the grip    |
 | `fFlickSpeed`         | `400.0` | How hard a flick closes a break action or a cylinder (degrees/s)    |
 
 The file describes the rest.

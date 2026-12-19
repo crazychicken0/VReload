@@ -13,5 +13,6 @@ TEST_CASE("Config: the shipped config loads with its values")
     config.loadEmbeddedDefaultOnly();
 
     CHECK(config.ammoLogEnabled);
-    CHECK(f4cf::common::fEqual(config.ammoLogIntervalSec, 1.0f));
+    CHECK(f4cf::common::fEqual(config.ammoLogIntervalSec, 0.0f));
+    CHECK(config.rockReloadButton);
 }

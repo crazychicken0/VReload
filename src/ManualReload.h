@@ -57,6 +57,7 @@ namespace vreload
         [[nodiscard]] static const char* stateName(State state);
 
     private:
+        void updateGun(const AmmoSnapshot& snap, const ReloadSpike& spike, bool enabled);
         void eject(const AmmoSnapshot& snap, std::string_view why);
         bool grabFromPouch(const AmmoSnapshot& snap);
         void seat(const AmmoSnapshot& snap);
@@ -116,6 +117,14 @@ namespace vreload
         input::Hand _suppressedReleaseHand = input::Hand::Primary;
         vr::EVRButtonId _suppressedReleaseButton = vr::k_EButton_Grip;
         bool _triggerSuppressed = false;
+
+        // whether the magazine release is pressed this frame: its binding, or beside ROCK the game's reload asked for by A
+        bool readMagazineRelease();
+        bool _releasePressed = false;
+        std::chrono::steady_clock::time_point _rockReloadPressedAt;
+        // the offhand carries a magazine or works a part of the gun, or still squeezes the grip it did that with
+        bool _offhandWorking = false;
+        void updateOffhandWorking(bool managed);
 
         // the gun's magazine as it was last shown (hidden, the engine may not move it with the gun): where it sits in
         // the weapon and where its open end is, for the weapon it was measured on

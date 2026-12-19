@@ -31,7 +31,9 @@ param(
     [switch]$DryMagazine,
     # a bolt action's bolt worked after a shot: one shot, a second pull that mustn't fire, the bolt cycled as the state
     # asks, then a shot that must
-    [switch]$BoltCycle
+    [switch]$BoltCycle,
+    # the gun hand's button that releases the magazine: a beside ROCK (bRockReloadButton), else grip
+    [string]$EjectButton = 'grip'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -227,10 +229,10 @@ if ($DryMagazine) {
     $state = Get-VReloadState
     Write-Host "Fired dry: $($state.weapon.loaded) left, slide locked back: $($state.scriptedReload.boltLockedBack)"
 }
-function Send-Shot
+function Send-Shot([int]$HoldMs = 80)
 {
-    Invoke-Devbench 'input' @{ action = 'press'; owner = $owner; hand = 'primary'; buttons = @('trigger'); durationMs = 80 } | Out-Null
-    Start-Sleep -Milliseconds 900
+    Invoke-Devbench 'input' @{ action = 'press'; owner = $owner; hand = 'primary'; buttons = @('trigger'); durationMs = $HoldMs } | Out-Null
+    Start-Sleep -Milliseconds ($HoldMs + 820)
 }
 if ($BoltCycle) {
     $before = (Get-VReloadState).weapon.loaded
@@ -242,7 +244,15 @@ if ($BoltCycle) {
     $heldBack = (Get-VReloadState).weapon.loaded -eq $afterShot
     Write-Host "Bolt cycle: $before -> $afterShot after a shot, cycle started: $cycleStarted, a second pull held back: $heldBack"
 } else {
-    Invoke-Devbench 'input' @{ action = 'press'; owner = $owner; hand = 'primary'; buttons = @('grip'); durationMs = 150 } | Out-Null
+    # the game doesn't reload a full gun, and beside ROCK the release is its reload: a shot first
+    if ($EjectButton -ne 'grip' -and -not $DryMagazine) {
+        $full = (Get-VReloadState).weapon.loaded
+        Send-Shot
+        # a gun that spins up first
+        if ((Get-VReloadState).weapon.loaded -eq $full) { Send-Shot 2500 }
+        Start-Sleep -Seconds 1
+    }
+    Invoke-Devbench 'input' @{ action = 'press'; owner = $owner; hand = 'primary'; buttons = @($EjectButton); durationMs = 150 } | Out-Null
     Start-Sleep -Milliseconds 500
 }
 if ($DryMagazine) {
@@ -288,6 +298,14 @@ if ($BoltCycle) {
     Send-Shot
     $firesAgain = (Get-VReloadState).weapon.loaded -eq $cycled - 1
     Write-Host "Bolt cycle: $cycled rounds after the cycle (want $afterShot), fires again: $firesAgain"
+    # the release works once the bolt is worked (the steps end), on a gun that is neither full nor empty
+    Complete-Steps $TimeoutSeconds | Out-Null
+    Set-LeftGrip $false
+    Start-Sleep -Seconds 1
+    Invoke-Devbench 'input' @{ action = 'press'; owner = $owner; hand = 'primary'; buttons = @($EjectButton); durationMs = 150 } | Out-Null
+    Start-Sleep -Milliseconds 1200
+    $after = Get-VReloadState
+    Write-Host "Release after the cycle: $($after.reload.manualReloadState), step-by-step reload running: $($after.scriptedReload.running)"
     $passed = $cycleStarted -and $heldBack -and -not $state.scriptedReload.running -and $cycled -eq $afterShot -and $afterShot -eq $before - 1 -and $firesAgain -and $lastStep -gt 0
 }
 Write-Host ("RESULT {0} {1} '{2}' loaded {3}/{4}, reached step {5}" -f $Gun, $(if ($passed) { 'PASS' } else { 'FAIL' }), $state.weapon.name, $state.weapon.loaded, $state.weapon.capacity, $lastStep)

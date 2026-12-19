@@ -7,6 +7,7 @@
 #include "ReloadHints.h"
 #include "ReloadRecorder.h"
 #include "ReloadScripts.h"
+#include "RockCompat.h"
 
 #include "core/config/ConfigBase.h"
 #include "core/devbench/DevBench.h"
@@ -39,6 +40,8 @@ namespace
         vreload::GunTest::Status gunTest;
         bool frik = false;
         bool handPlaced = false;
+        bool rockReserved = false;
+        bool rockReload = false;
         bool hasPouch = false;
         std::array<float, 3> pouchWorld{};
         bool hasMagWell = false;
@@ -64,7 +67,8 @@ namespace vreload
             "its pivot, axis and handle in world space, whether held, its angle, the winding toward the next charge and the charges wound; magazineSlide: the line a gun's "
             "magazine "
             "slides in along (its reload animation's): whether on it, how far out, the magazine's seat and the line's open end in world space, and where the controller holds the "
-            "magazine in hand (heldWorld: move the offhand by openWorld - heldWorld to put it on the line); handPlacement: whether FRIK's API places the offhand on a part it "
+            "magazine in hand (heldWorld: move the offhand by openWorld - heldWorld to put it on the line); rock: whether the offhand is reserved with ROCK and A releases the "
+            "magazine; handPlacement: whether FRIK's API places the offhand on a part it "
             "holds (the crank's knob, a magazine on its slide), and whether it does now; gunTest: bTestAllGuns, the gun lent to be tried (number of count) and whether it is in "
             "hand",
             [this](VReloadState& state) {
@@ -84,6 +88,8 @@ namespace vreload
                 state.gunTest = _gunTest.status();
                 state.frik = HandPlacement::hasFrik();
                 state.handPlaced = HandPlacement::isPlacing();
+                state.rockReserved = RockCompat::isReserved();
+                state.rockReload = RockCompat::usesRockReload();
                 if (const auto pouch = _manualReload.pouchWorld()) {
                     state.hasPouch = true;
                     state.pouchWorld = { pouch->x, pouch->y, pouch->z };
@@ -144,7 +150,8 @@ namespace vreload
                             { "count", state.gunTest.count },
                             { "gun", state.gunTest.gun },
                             { "ready", state.gunTest.ready } } },
-                    { "handPlacement", { { "frik", state.frik }, { "placing", state.handPlaced } } } };
+                    { "handPlacement", { { "frik", state.frik }, { "placing", state.handPlaced } } },
+                    { "rock", { { "reserved", state.rockReserved }, { "reloadsWithA", state.rockReload } } } };
             });
     }
 
@@ -157,6 +164,7 @@ namespace vreload
         MagazineAddons::load();
         ReloadScripts::load();
         HandPlacement::initialize();
+        RockCompat::initialize();
         logger::info("VReload loaded - logging the equipped weapon's loaded ammo");
     }
 

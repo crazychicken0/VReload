@@ -78,6 +78,10 @@ bAutoLoadLastSave = false
 # The magazine release: the button the game reloads with. Keep it on that button, or the game's
 # reload still runs (VReload then undoes its refill and logs a warning).
 kMagReleaseBinding = { hand = "primary", type = "press", button = "grip" }
+# With ROCK (Realistic Overengineered Character Kinetics) installed: its reload button, A, releases the magazine, and
+# the grip is left to ROCK, which can let go of the gun with it. Off, or with the release above on another button, the
+# release above is used. Heisenberg carries its own ROCK: with it the release above is used too.
+bRockReloadButton = true
 # Set the mag well by hand: hold a magazine where it goes in on the gun drawn and press this. Saved for that
 # gun (and its grip) under [VReload_MagWells], and the magazine goes in.
 kMagWellSetBinding = { hand = "offhand", type = "press", button = "thumbstick" }
@@ -177,4 +181,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 16
+iVersion = 17

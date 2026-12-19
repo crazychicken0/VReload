@@ -8,6 +8,7 @@
 #include "ReloadAnimBlock.h"
 #include "ReloadScripts.h"
 #include "ReloadSpike.h"
+#include "RockCompat.h"
 #include "core/common/MatrixUtils.h"
 #include "core/game/PlayerNodes.h"
 #include "vr/game/Skelly.h"
@@ -25,6 +26,8 @@ namespace
 
     // how long after a seat the magazine release is ignored
     constexpr auto SEAT_EJECT_LOCKOUT = std::chrono::milliseconds(500);
+    // how long after a press of A a reload the game asks for is ROCK's, and not the auto-reload of the last shot
+    constexpr auto ROCK_RELOAD_WAIT = std::chrono::milliseconds(600);
     // the longest a bolt action's shot waits for its round to leave the count before its bolt cycle starts
     constexpr auto BOLT_CHARGE_WAIT = std::chrono::milliseconds(250);
 
@@ -166,6 +169,7 @@ namespace vreload
 
     void ManualReload::onSessionUnloading()
     {
+        updateOffhandWorking(false);
         releaseMagazineHand();
         _visuals.clear();
         _scripted.clear();
@@ -181,6 +185,51 @@ namespace vreload
     }
 
     void ManualReload::onFrameUpdate(const AmmoSnapshot& snap, const ReloadSpike& spike, const bool enabled)
+    {
+        _releasePressed = readMagazineRelease();
+        updateGun(snap, spike, enabled);
+        updateOffhandWorking(enabled && snap.hasWeapon && game::isWeaponDrawn() && !isMenuOpen());
+    }
+
+    bool ManualReload::readMagazineRelease()
+    {
+        // taken every frame, so one asked for earlier isn't seen later
+        const bool requested = ReloadAnimBlock::takeReloadRequest();
+        if (!RockCompat::usesRockReload()) {
+            return input::controllers().check(g_config.magReleaseBinding);
+        }
+        // ROCK decides what A does (a door, a thing to pick up, a reload) and asks the game for the reload, whose event is
+        // dropped; the auto-reload of the last shot sends the same event, with no press of A
+        const auto now = std::chrono::steady_clock::now();
+        const bool pressed = input::controllers().isPressed(input::Hand::Primary, vr::k_EButton_A);
+        const bool released = input::controllers().isReleased(input::Hand::Primary, vr::k_EButton_A);
+        if (pressed || released) {
+            _rockReloadPressedAt = now;
+        }
+        // with its bolt still to be worked after a shot the game refuses to reload the gun: the press itself then
+        if (pressed && _scripted.isCycling() && !isMenuOpen()) {
+            logger::info("Manual reload: magazine release by A, the bolt not worked yet");
+            _rockReloadPressedAt = {};
+            return true;
+        }
+        if (!requested || now - _rockReloadPressedAt > ROCK_RELOAD_WAIT) {
+            return false;
+        }
+        _rockReloadPressedAt = {};
+        logger::info("Manual reload: magazine release by ROCK's reload button");
+        return true;
+    }
+
+    void ManualReload::updateOffhandWorking(const bool managed)
+    {
+        // until the grip is let go as well: squeezed on a seated magazine, it would take the gun at once
+        const bool working = managed && (_state == State::MagInHand || _scripted.isRunning() || _scripted.isCycling() || _crank.isWorking());
+        _offhandWorking = working || (managed && _offhandWorking && input::controllers().isPressHeldDown(input::Hand::Offhand, vr::k_EButton_Grip));
+        RockCompat::reserveOffhand(_offhandWorking);
+        HandPlacement::holdAtController(_offhandWorking && RockCompat::isHandMod());
+    }
+
+    void ManualReload::updateGun(const AmmoSnapshot& snap, const ReloadSpike& spike, const bool enabled)
     {
         const bool managed = enabled && snap.hasWeapon && snap.ammoCapacity > 0;
         // taken every frame, so a shot while unmanaged isn't seen later
@@ -230,7 +279,7 @@ namespace vreload
 
         // the game never sees its reload button, so it never plays its reload; and while the gun is empty it never sees
         // the trigger either, as a pull on an empty gun starts its auto-reload; nor while a bolt action's bolt is open
-        updateSuppression(true, snap.ammoCount == 0 || _scripted.isCycling());
+        updateSuppression(!RockCompat::usesRockReload(), snap.ammoCount == 0 || _scripted.isCycling());
 
         // the gun's magazine and its well this frame, before anything acts on them
         auto* magWellAnchor = updateMagWellAnchor(snap);
@@ -263,7 +312,7 @@ namespace vreload
         }
 
         // 1. eject: the magazine release, which is the game's reload button, read here before the game would see it
-        if (input::controllers().check(g_config.magReleaseBinding)) {
+        if (_releasePressed) {
             // a press just after a seat is the gun hand's grip squeezed by the reach to the well, not a release
             if (std::chrono::steady_clock::now() - _seatedAt < SEAT_EJECT_LOCKOUT) {
                 logger::info("Manual reload: magazine release ignored, just after a seat");
@@ -429,7 +478,7 @@ namespace vreload
     {
         // a gun charged by its hand crank has no reload to start: the crank is always live
         if (script.crank) {
-            if (input::controllers().check(g_config.magReleaseBinding)) {
+            if (_releasePressed) {
                 input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
             }
             updatePouchSphere(false, [] {
@@ -445,7 +494,7 @@ namespace vreload
         }
         _crank.clear();
         // the magazine release starts the reload; with the bolt being cycled after a shot, the reload takes over from it
-        if (input::controllers().check(g_config.magReleaseBinding)) {
+        if (_releasePressed) {
             if (_scripted.isCycling()) {
                 _scripted.clear();
             }

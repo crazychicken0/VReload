@@ -159,6 +159,14 @@
           "storage": { "path": ["VReload", "kMagReleaseBinding"] }
         },
         {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Release with A when ROCK is installed",
+          "help": "ROCK reloads with A and can let go of the gun with the grip, so A releases the magazine there. Off, with Heisenberg, or with the release above on another button, the release above is used.",
+          "default": true,
+          "storage": { "path": ["VReload", "bRockReloadButton"] }
+        },
+        {
           "type": "cf.inputBinding",
           "text": "Set mag well here",
           "help": "Hold a magazine where it goes in on the gun drawn and press this: the mag well is saved there for that gun.",
