@@ -10,6 +10,9 @@ namespace
     using frik::api::FRIKApiV2;
 
     constexpr auto TAG = "VReload_HandHold";
+    constexpr auto TAG_GUN = "VReload_HoldGunBack";
+    // the gun eases back to the hand by this much of the way each frame, so it doesn't jump as a lever closes
+    constexpr float GUN_EASE = 0.35f;
     // above FRIK's own interaction poses: the hand is on the part the player is working
     constexpr int PRIORITY = FRIKApiV2::HAND_POSE_PRIORITY_FRIK_INTERNAL + 1;
     // the oldest FRIK API v2 with frame phases (the hand solved in the frame it's published)
@@ -39,6 +42,14 @@ namespace vreload
             nullptr,
             FRIKApiV2::HAND_POSE_PRIORITY_DEFAULT);
         _frik = registered;
+        FRIKApiV2::inst->registerFrameCallback(
+            TAG_GUN,
+            static_cast<std::uint32_t>(FRIKApiV2::FramePhase::AfterWeaponPosition),
+            [](std::uint32_t, void*) noexcept {
+                onAfterWeaponPosition();
+            },
+            nullptr,
+            FRIKApiV2::HAND_POSE_PRIORITY_DEFAULT);
         logger::info("Hand placement: FRIK {} (API v2.{}){}",
             FRIKApiV2::inst->getModVersion(),
             FRIKApiV2::inst->getVersion(),
@@ -85,6 +96,23 @@ namespace vreload
             }
             _suppressed = block;
         }
+    }
+
+    void HandPlacement::holdGunBack(const float distance)
+    {
+        _gunBack = distance;
+    }
+
+    void HandPlacement::onAfterWeaponPosition()
+    {
+        _gunBackNow += (_gunBack - _gunBackNow) * GUN_EASE;
+        auto* weapon = game::getWeaponNode();
+        if (_gunBackNow < 0.05f || !weapon) {
+            return;
+        }
+        // FRIK places the gun anew each frame: this is on top of it, along the gun's own barrel
+        weapon->local.translate = common::MatrixUtils::localToWorldPoint(weapon->local, RE::NiPoint3(0.0f, -_gunBackNow, 0.0f));
+        RE::NiNodeUtils::UpdateTransformsDown(weapon, true);
     }
 
     void HandPlacement::onBeforeArmSolve()

@@ -21,7 +21,7 @@ For a mod's gun, the recipe is a file of its own, and the script is the one buil
       "hide": { "WeaponMagazineChild1": [1.4, 9.0] } }  a part not shown from one time to another (optional)
 
 part_motion.py shows what moves when, to take the times from. An insert with "load": true and no part is loose rounds,
-put in at "at": [x, y, z], in the weapon's space.
+put in at "at": [x, y, z], in the weapon's space; with "each": true one at a time, "round" the mesh of one on the gun.
 
 A recipe's steps:
     move(part, t0, t1)      the hand takes the part and moves it; closes=True: back to rest (a flick does it too);
@@ -42,6 +42,8 @@ import bolt_handles  # noqa: E402
 from build_reloads import apply  # noqa: E402
 
 SCRIPTS = bolt_handles.SCRIPTS
+# the DLCs' guns, found by plugin: their file names start with the form ID's last six digits, as their recipes' keys do
+DLC_SCRIPTS = os.path.join(SCRIPTS, "DLC")
 # the recording's frame time: a path's points are this far apart
 FRAME = 1.0 / 30.0
 
@@ -68,6 +70,11 @@ GAMMA = [eject("WeaponMagazineChild1", 1.11, 1.62), eject("WeaponMagazineChild2"
 FLAMER = [eject("WeaponExtra3", 1.25, 1.87), insert("WeaponExtra3", 2.07, 2.83)]
 
 RECIPES = {
+    # the double barrel's shells, one at a time
+    "092217": {"steps": [move("WeaponMagazine", 0.732, 0.922, opens=True),
+                         {"kind": "insert", "driver": "", "t0": 0.922, "t1": 2.702, "load": True, "at": [0.0, 15.42, 0.21], "each": True,
+                          "round": "ShotgunShellR"},
+                         move("WeaponMagazine", 2.702, 2.829, closes=True)]},
     # the latch on the left side swings open and the cell drops; slapped shut once the new one is in
     "0009983B": {"steps": LASER, "latch": ("WeaponExtra1", r"Meshes\Weapons\LaserWeapons\LaserReceiver.nif", "LaserRifleLatch")},
     "0005A665": {"steps": LASER, "latch": ("WeaponExtra1", r"Meshes\Weapons\LaserWeapons\Institute\Receiver.nif", "LaserRifleLatch"),
@@ -104,12 +111,62 @@ RECIPES = {
                  "drop": ["WeaponExtra1", "WeaponTrigger", "WeaponOptics1", "WeaponOptics2"]},
 }
 
+# the DLCs' guns, by the last six digits of their form IDs (Reloads\DLC)
+WESTERN = [move("WeaponMagazine", 0.65, 0.88, opens=True), {"kind": "insert", "driver": "", "t0": 0.88, "t1": 2.43, "load": True, "at": [-0.4, 5.7, -1.1]},
+           move("WeaponMagazine", 2.43, 2.60, closes=True)]
+RECIPES.update({
+    # Automatron: the Tesla Rifle's latch, as the laser guns'; the Assaultron head takes a cell
+    "003E07": {"steps": [move("WeaponBolt", 1.09, 1.23), eject("WeaponMagazine", 1.10, 1.33), insert("WeaponMagazine", 2.23, 3.00),
+                         move("WeaponBolt", 3.78, 3.91, closes=True, slap=True)]},
+    "0100B7": {"steps": [{"kind": "insert", "driver": "", "t0": 0.42, "t1": 1.0, "load": True, "at": [0.0, 8.5, 5.0]}],
+               "drop": ["OmniHeadLaser", "POlasmaBallFX", "Panel01", "Panel02", "Panel03", "Panel04"]},
+    # Far Harbor: rounds through the loading gate, and the lever, which the gun hand works, after each shot too
+    "02C8B0": {"steps": [{"kind": "insert", "driver": "", "t0": 0.74, "t1": 3.42, "load": True, "at": [-0.4, 12.4, 1.6], "each": True,
+                          "round": "LeverActionCartridge001"},
+                         move("WeaponExtra3", 3.82, 3.91, cycles=True, gunHand=True),
+                         move("WeaponExtra3", 4.05, 4.18, closes=True, cycles=True, gunHand=True)],
+               "drop": ["WeaponMagazineChild2", "WeaponMagazineChild3"]},
+    # parts of receivers this mesh doesn't have, as the combat rifle's
+    "025FC4": {"steps": [eject("WeaponMagazine", 0.84, 1.20), insert("WeaponMagazine", 1.65, 2.19), move("WeaponBolt", 2.75, 2.89),
+                         move("WeaponBolt", 3.02, 3.12, closes=True, springs=True)],
+               "drop": ["WeaponExtra1", "WeaponTrigger", "WeaponOptics1", "WeaponOptics2"]},
+    # the harpoon is gone when it's reloaded: not shown until the new one comes
+    "010B81": {"steps": [move("WeaponBolt", 1.08, 1.24), insert("WeaponExtra1", 2.35, 2.90), move("WeaponBolt", 3.64, 3.80, closes=True)],
+               "hide": {"WeaponExtra1": (0.0, 2.34)}},
+    # Nuka-World: the AK's magazine rocks out and in
+    "033B60": {"steps": [eject("WeaponMagazine", 0.78, 1.20), insert("WeaponMagazine", 1.65, 2.17), move("WeaponBolt", 2.72, 2.85),
+                         move("WeaponBolt", 2.98, 3.11, closes=True, springs=True)],
+               "drop": ["WeaponTrigger", "WeaponOptics1", "WeaponOptics2"]},
+    "0415B3": {"steps": WESTERN},
+    # its cylinder taken by the same spot as the Western's, not by the middle of its whole mesh
+    "05221E": {"steps": WESTERN, "points": {"WeaponMagazine": [0.453, -1.133, 2.081]}},
+    "01A5BE": {"steps": [move("WeaponExtra1", 0.71, 0.90), eject("WeaponMagazineChild1", 0.94, 1.46), insert("WeaponMagazineChild1", 1.82, 2.30),
+                         move("WeaponExtra1", 2.59, 2.75, closes=True)],
+               "drop": ["WeaponMagazineChild2", "WeaponMagazineChild3", "WeaponMagazineChild5"]},
+    # a new string, then the ball is pulled out on it and let go
+    "00A6C0": {"steps": [{"kind": "insert", "driver": "", "t0": 0.46, "t1": 0.75, "load": True, "at": [-1.8, 0.0, 3.1]},
+                         move("WeaponMagazineChild1", 0.78, 0.98), move("WeaponMagazineChild1", 0.98, 1.14, closes=True)]},
+    "007BC6": {"steps": [move("WeaponExtra3", 0.94, 1.07), eject("WeaponMagazine", 1.00, 1.50), insert("WeaponMagazine", 1.80, 2.76),
+                         move("WeaponExtra3", 2.88, 3.20, closes=True)]},
+    "000D92": {"steps": [eject("WeaponMagazine", 0.94, 1.33), insert("WeaponMagazine", 1.33, 1.65), move("WeaponBolt", 2.14, 2.33),
+                         move("WeaponBolt", 2.56, 2.75, closes=True, springs=True)]},
+})
+# guns of the same plugin with the same reload: the paintball colors, the fireworks, a developer's copy of the lever gun
+ALSO_FOR = {"02C8B0": ["02F835"], "000D92": ["000D95", "000D96", "000D97", "000D98", "000D99", "000D9A"],
+            "000D7B": ["000A96", "000A97", "000A98", "000A99", "000A9A", "000A9B", "000D27", "000D28", "000D29", "000D2A", "000D81"]}
+# guns whose old magazine a fresh one knocks out (an AK's paddle release)
+MAG_FLICKS = ("033B60",)
+
+# guns whose magazines are ejected and seated by the magazine reload: one no table knows is a mod's, and is measured
+MAGAZINES = ("0000463F", "00004822", "00024F55", "0004F46A", "000DC8E7", "000DF42E", "0014831C", "0015B043", "02BBF5", "033B60", "025FC4")
+
 # guns whose steps are right, but whose bolt or slide a spring closes
 SPRINGS = ("00004822", "000DC8E7", "00024F55", "0015B043")
 
 # single-action revolvers, whose hammer is cocked by hand after each shot: its part, and the sound of the game's own
 # cocking animation (WPNBoltChargeReady.hkx)
-HAMMERS = {"000CE97D": ("WeaponExtra1", "WPNPistolFortyFourReloadCharge"), "0014831B": ("WeaponExtra1", "WPNHandmadePistolRevolverReloadCharge")}
+HAMMERS = {"000CE97D": ("WeaponExtra1", "WPNPistolFortyFourReloadCharge"), "0014831B": ("WeaponExtra1", "WPNHandmadePistolRevolverReloadCharge"),
+           "0415B3": ("WeaponExtra1", "WPNPistolFortyFourReloadCharge"), "05221E": ("WeaponExtra1", "WPNPistolFortyFourReloadCharge")}
 
 
 def lerp(a, b, k):
@@ -180,7 +237,7 @@ def tune(script, recipe, archive):
     fits = {"MagOut": lambda s: s["kind"] == "eject", "MagIn": lambda s: s["kind"] == "insert",
             "BoltOpen": lambda s: s["kind"] == "move" and not s.get("closes"), "BoltClose": lambda s: s.get("closes")}
     for t, sound in sorted(sounds):
-        if "Idle" in sound:
+        if "Idle" in sound or sound.endswith("ReloadStart"):
             continue
         fit = next((f for end, f in fits.items() if sound.endswith(end)), None)
         among = [s for s in steps if fit and fit(s)] or steps
@@ -188,6 +245,9 @@ def tune(script, recipe, archive):
         at = min(max((t - s["t0"]) / (s["t1"] - s["t0"]), 0.0), 1.0)
         if s["kind"] == "insert":
             at = max(at, 0.95)  # as it seats
+        # once each: a lever gun's five rounds go in as one
+        if any(x["sound"] == sound for x in s.get("sounds", [])):
+            continue
         s.setdefault("sounds", []).append({"at": round(at, 3), "sound": sound})
     for s in steps:
         s.get("sounds", []).sort(key=lambda x: x["at"])
@@ -198,7 +258,7 @@ def show(name, script):
     print(name)
     for s in script["steps"]:
         length = sum(math.dist(a, b) for a, b in zip(s["path"], s["path"][1:]))
-        flags = " ".join(f for f in ("closes", "opens", "springs", "load") if s.get(f))
+        flags = " ".join(f for f in ("closes", "opens", "springs", "load", "cycles") if s.get(f))
         heard = ", ".join(f"{x['at']}={x['sound']}" for x in s.get("sounds", []))
         print(f"   {s['kind']} {s['driver']} {s['t0']}-{s['t1']} length {length:.1f} {s['path'][0]} -> {s['path'][-1]} {flags} {heard}")
 
@@ -231,11 +291,13 @@ def main(argv):
     archive = os.path.join(bolt_handles.DATA, "Fallout4 - Meshes.ba2")
     if "--ba2" in argv:
         archive = argv[argv.index("--ba2") + 1]
-    for name in sorted(os.listdir(SCRIPTS)):
-        form = name[:8]
-        if form not in RECIPES and form not in SPRINGS and form not in HAMMERS:
+    files = [(name[:8], os.path.join(SCRIPTS, name)) for name in sorted(os.listdir(SCRIPTS)) if name.endswith(".json")]
+    if os.path.isdir(DLC_SCRIPTS):
+        files += [(name.split("_")[0], os.path.join(DLC_SCRIPTS, name)) for name in sorted(os.listdir(DLC_SCRIPTS))]
+    for form, path in files:
+        name = os.path.basename(path)
+        if form not in RECIPES and form not in SPRINGS and form not in HAMMERS and form not in ALSO_FOR and form not in MAGAZINES:
             continue
-        path = os.path.join(SCRIPTS, name)
         with open(path, encoding="utf-8", newline="") as fh:
             raw = fh.read()
         script = json.loads(raw)
@@ -253,6 +315,12 @@ def main(argv):
             last["springs"] = True
         if form in HAMMERS:
             script["hammer"], script["hammerSound"] = HAMMERS[form]
+        if form in ALSO_FOR:
+            script["alsoFor"] = ALSO_FOR[form]
+        if form in MAG_FLICKS:
+            script["magFlick"] = True
+        if form in MAGAZINES:
+            script["magazineReload"] = True
         text = json.dumps(script, separators=(",", ":") if '": ' not in raw[:200] else None, ensure_ascii=False, indent=1 if "\n " in raw[:200] else None)
         if "--print" in argv:
             show(name, script)

@@ -37,11 +37,19 @@ namespace vreload
             return _placing;
         }
 
+        // the gun drawn this far back along its barrel from the hand on it (game units): the other hand holds it still while
+        // the gun hand pushes its lever. Eases back to 0
+        static void holdGunBack(float distance);
+
         // FRIK's two-handed hold kept off (a part is being worked near the offhand)
         static void blockTwoHandedHold(bool block);
 
     private:
         static void onBeforeArmSolve();
+        static void onAfterWeaponPosition();
+
+        inline static float _gunBack = 0.0f;
+        inline static float _gunBackNow = 0.0f;
 
         inline static bool _frik = false;
         inline static bool _placing = false;

@@ -11,6 +11,14 @@ button. See [PLAN.md](PLAN.md) for the design and roadmap.
 Guns without a box magazine are worked step by step, as the game's own reload animation does it. The part to take glows,
 and an arrow shows which way it goes.
 
+The Lever Action Rifle and the Double-Barrel Shotgun load one round at a time, and the lever is worked by the hand on the
+gun while the other holds it. The DLC guns reload by hand too, for those who play with the DLC.
+
+A modded gun's magazine that VReload has no entry for is measured from its mesh, shown in your hand and seated where it
+goes in. Sits wrong in your hand? Line it up with the
+[VReload Magazine Aligner](https://github.com/crazychicken0/VReload-Magazine-Aligner). Other modded guns: see
+[docs/ADDONS.md](docs/ADDONS.md).
+
 Built on the [FO4 Common Framework](https://github.com/ArthurHub/FO4-CommonFramework).
 
 ## Requirements
@@ -36,6 +44,8 @@ Built on the [FO4 Common Framework](https://github.com/ArthurHub/FO4-CommonFrame
   as ROCK reloads with A and can let go of the gun with the grip. `bRockReloadButton` turns that off.
 - **Heisenberg** (0.8.6 tried): the grip releases the magazine, as without it, also with ROCK installed beside it.
   Heisenberg carries its own copy of ROCK, and ROCK's log then reports that some of its hooks could not be installed.
+  While a reload has the offhand, or it reaches into the pouch, Heisenberg doesn't let it pick things up, so the grip that
+  takes a magazine doesn't also grab what lies near; a hand already holding something gets no magazine.
 
 ## Installation (dev builds)
 
@@ -56,6 +66,8 @@ live.
 | `bShowHints`          | `true`  | The part to take glows, and an arrow shows which way it goes        |
 | `sHintColor`          | `"green"` | The glow and the arrow: green, blue, amber, red, pink, white or `#RRGGBB` |
 | `bManualBolt`         | `true`  | A bolt action's bolt is worked by hand after every shot             |
+| `bLoadEachRound`      | `true`  | The double barrel and the lever action take one round at a time     |
+| `bMagFlick`           | `true`  | Knock the Handmade Rifle's magazine out with the fresh one          |
 | `bCockRevolvers`      | `true`  | A revolver's hammer is cocked by hand: stick back, or fan it with the other hand |
 | `bRackWhenEmpty`      | `true`  | A gun reloaded from empty has to be racked                          |
 | `bRockReloadButton`   | `true`  | With ROCK installed, A releases the magazine instead of the grip    |

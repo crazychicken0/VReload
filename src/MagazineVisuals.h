@@ -26,8 +26,12 @@ namespace vreload
             RE::NiAVObject* object = nullptr;
             RE::NiTransform inWeapon;
             RE::NiPoint3 centerInMagazine;
+            // its main shape, which an add-on's hold is for
+            RE::NiTransform shapeInMagazine;
             // its shape's name without the ":n": the key of its hold (Config::magHolds)
             std::string key;
+            // how the hand holds it, when that's known for this very object (a scripted reload's ammo part)
+            std::optional<RE::NiTransform> inWrist;
             // the gun's form ID, for its reload script's holds (ReloadScripts)
             std::uint32_t formId = 0;
         };
@@ -44,8 +48,9 @@ namespace vreload
          */
         void onFrameUpdate(const GunMagazine& magazine, bool inGun, bool inHand);
 
-        // a copy of the gun's magazine falls out of it, after sliding out along slideOut (world space; none if zero)
-        void dropFromGun(const GunMagazine& magazine, const RE::NiPoint3& slideOut = {});
+        // a copy of the gun's magazine falls out of it, after sliding out along slideOut (world space; none if zero), or
+        // knocked away at thrown (world space, units a second)
+        void dropFromGun(const GunMagazine& magazine, const RE::NiPoint3& slideOut = {}, const RE::NiPoint3& thrown = {});
 
         // where the magazine in hand would be if the controller alone held it (as the hand held it the last frame it was
         // free): what pushes it along its slide, as the hand drawn then is placed on the magazine; none with nothing in hand
@@ -85,9 +90,19 @@ namespace vreload
         // without the bone
         static std::optional<RE::NiTransform> inMagazineBone(RE::NiNode* weapon, const GunMagazine& magazine);
 
-        // the magazine object in the offhand's wrist space as the reload animation holds it; none without the bone, or
-        // when that puts the magazine's middle out of the palm (the animation is another magazine's)
-        static std::optional<RE::NiTransform> animationHold(RE::NiNode* weapon, const GunMagazine& magazine, const ReloadScript::MagazineHold& hold);
+        // the magazine object in the offhand's wrist space: as an add-on has it (MagazineAddons::findHold), else as the
+        // reload animation holds it (hold; null for a gun without one); none without either, without the bone, or when the
+        // animation puts the magazine's middle out of the palm (it is another magazine's)
+        static std::optional<RE::NiTransform> findHold(RE::NiNode* weapon, const GunMagazine& magazine, const ReloadScript::MagazineHold* hold);
+
+        // the magazine in hand, for devbench's state: its main shape in the drawn wrist's space, what an add-on's hold is
+        struct HeldStatus
+        {
+            std::string key;
+            RE::NiTransform shapeInWrist;
+        };
+
+        [[nodiscard]] std::optional<HeldStatus> heldStatus() const;
 
         // whether the object is the one hidden this frame
         [[nodiscard]] bool isHidden(const RE::NiAVObject* object) const
@@ -115,7 +130,7 @@ namespace vreload
         void setHidden(RE::NiAVObject* object);
         void showInHand(const GunMagazine& magazine);
         void removeInHand();
-        void drop(RE::NiAVObject* source, const RE::NiTransform& world, const RE::NiPoint3& slideOut = {});
+        void drop(RE::NiAVObject* source, const RE::NiTransform& world, const RE::NiPoint3& slideOut = {}, const RE::NiPoint3& thrown = {});
         void updateDropped(float dt);
 
         // where the magazine in hand is: as the game's reload holds it (its recorded hold) in the hand FRIK draws; else
@@ -152,6 +167,7 @@ namespace vreload
         std::vector<Dropped> _dropped;
         std::chrono::steady_clock::time_point _lastFrame;
         std::string _inHandKey;
+        RE::NiTransform _inHandShape;
         HoldRecording _recording;
     };
 }

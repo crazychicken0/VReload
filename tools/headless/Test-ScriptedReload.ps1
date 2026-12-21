@@ -170,6 +170,23 @@ function Complete-Steps([int]$Seconds)
             Start-Sleep -Milliseconds 300
             continue
         }
+        if ($s.gunHand) {
+            # a lever: the offhand holds the gun ahead, and the gun hand goes toward it and back
+            if (-not $s.steadied) {
+                Set-LeftGrip $false
+                if ($null -eq $handWorld) { $handWorld = $s.palmWorld }
+                $handWorld = Get-Add $handWorld (Get-Sub $s.targetWorld $s.palmWorld)
+                Set-LeftHand $handWorld
+                continue
+            }
+            foreach ($front in $(if ($s.closes) { @(26) } else { @(26, 40) })) {
+                Invoke-Devbench 'input' @{ action = 'pose'; owner = $owner; hands = @{ primary = @{ node = 'hmdNode'; front = $front } } } | Out-Null
+                Start-Sleep -Milliseconds 1500
+                $now = (Get-VReloadState).scriptedReload
+                Write-Host ("  the gun hand {0} ahead: step {1} at {2:P0}, steadied {3}" -f $front, $now.step, $now.progress, $now.steadied)
+            }
+            continue
+        }
         if ($Flick -and $s.closes -and -not $s.grabbed) {
             Write-Host '  flicking the gun up'
             Invoke-Devbench 'input' @{ action = 'pose'; owner = $owner; hands = @{ primary = @{ node = 'hmdNode'; front = 40; pitch = 75 } } } | Out-Null

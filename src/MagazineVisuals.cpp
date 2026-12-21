@@ -1,6 +1,7 @@
 #include "MagazineVisuals.h"
 
 #include "Config.h"
+#include "MagazineAddons.h"
 #include "ReloadScripts.h"
 #include "core/common/MatrixUtils.h"
 #include "core/game/GameUtils.h"
@@ -21,7 +22,7 @@ namespace
     constexpr float SLIDE_OUT_SPEED = 120.0f;
 
     // the farthest the reload animation's hold may put the magazine's middle from the palm to be used (game units)
-    constexpr float MAX_HOLD_MISS = 8.0f;
+    constexpr float MAX_HOLD_MISS = 12.0f;
 
     // how long a magazine lies on the floor, and the most that lie there at once (the oldest goes first)
     constexpr float DROPPED_LIFETIME = 30.0f;
@@ -119,10 +120,10 @@ namespace vreload
         updateDropped((std::min)(dt, MAX_STEP));
     }
 
-    void MagazineVisuals::dropFromGun(const GunMagazine& magazine, const RE::NiPoint3& slideOut)
+    void MagazineVisuals::dropFromGun(const GunMagazine& magazine, const RE::NiPoint3& slideOut, const RE::NiPoint3& thrown)
     {
         if (magazine.object) {
-            drop(magazine.object, magazine.object->world, slideOut);
+            drop(magazine.object, magazine.object->world, slideOut, thrown);
         }
     }
 
@@ -135,13 +136,32 @@ namespace vreload
         return common::MatrixUtils::localToWorldTransform(offhand->world, *_heldInWand);
     }
 
-    std::optional<RE::NiTransform> MagazineVisuals::animationHold(RE::NiNode* weapon, const GunMagazine& magazine, const ReloadScript::MagazineHold& hold)
+    std::optional<MagazineVisuals::HeldStatus> MagazineVisuals::heldStatus() const
     {
+        const auto bone = offhandBone();
+        if (!_inHand || !bone) {
+            return std::nullopt;
+        }
+        const auto shape = common::MatrixUtils::localToWorldTransform(_inHand->world, _inHandShape);
+        return HeldStatus{ .key = _inHandKey, .shapeInWrist = common::MatrixUtils::worldToLocalTransform(*bone, shape) };
+    }
+
+    std::optional<RE::NiTransform> MagazineVisuals::findHold(RE::NiNode* weapon, const GunMagazine& magazine, const ReloadScript::MagazineHold* hold)
+    {
+        // set by hand for this magazine: used as it is
+        if (const auto shapeInWrist = MagazineAddons::findHold(magazine.key)) {
+            RE::NiTransform identity;
+            identity.MakeIdentity();
+            return common::MatrixUtils::localToWorldTransform(*shapeInWrist, common::MatrixUtils::worldToLocalTransform(magazine.shapeInMagazine, identity));
+        }
+        if (!hold) {
+            return std::nullopt;
+        }
         const auto inBone = inMagazineBone(weapon, magazine);
         if (!inBone) {
             return std::nullopt;
         }
-        const auto objectInWrist = common::MatrixUtils::localToWorldTransform(hold.inWrist, *inBone);
+        const auto objectInWrist = common::MatrixUtils::localToWorldTransform(hold->inWrist, *inBone);
         // the magazine's middle against the palm (between the wrist and the middle finger's knuckle, as the body FRIK draws
         // has them): an animation of another magazine (the SMG's drum against its stick) puts it out of the hand
         const auto wrist = game::Skelly::findBoneWorldTransform("LArm_Hand");
@@ -246,9 +266,10 @@ namespace vreload
         // hand only): the animation's WeaponMagazine bone in the wrist's space, then the magazine in the bone's
         const auto* script = ReloadScripts::find(magazine.formId);
         const bool hasHold = script && script->magazineHold && !RE::VRSettings::IsLeftHandedMode();
-        if (hasHold) {
-            _objectInWrist = animationHold(weapon, magazine, *script->magazineHold);
+        if (!RE::VRSettings::IsLeftHandedMode()) {
+            _objectInWrist = magazine.inWrist ? magazine.inWrist : findHold(weapon, magazine, hasHold ? &*script->magazineHold : nullptr);
         }
+        _inHandShape = magazine.shapeInMagazine;
 
         auto world = inHandWorld(magazine.key, offhand->world, local);
         const auto bone = offhandBone();
@@ -263,7 +284,11 @@ namespace vreload
         place(copied.get(), copiesParent(), world);
         _heldInWand = common::MatrixUtils::worldToLocalTransform(offhand->world, world);
         _inHand = std::move(copied);
-        logger::info("Manual reload: magazine '{}' shown in the offhand, {}", magazine.key, _objectInWrist ? "as the reload animation holds it" : "in the palm");
+        logger::info("Manual reload: magazine '{}' shown in the offhand, {}",
+            magazine.key,
+            MagazineAddons::findHold(magazine.key) && _objectInWrist ? "as its add-on has it"
+            : _objectInWrist                                         ? "as the reload animation holds it"
+                                                                     : "in the palm");
     }
 
     void MagazineVisuals::removeInHand()
@@ -277,7 +302,7 @@ namespace vreload
         _slideWorld.reset();
     }
 
-    void MagazineVisuals::drop(RE::NiAVObject* source, const RE::NiTransform& world, const RE::NiPoint3& slideOut)
+    void MagazineVisuals::drop(RE::NiAVObject* source, const RE::NiTransform& world, const RE::NiPoint3& slideOut, const RE::NiPoint3& thrown)
     {
         auto* parent = copiesParent();
         const auto* player = RE::PlayerCharacter::GetSingleton();
@@ -300,7 +325,7 @@ namespace vreload
         _dropped.push_back(Dropped{
             .object = copied,
             .world = world,
-            .velocity = RE::NiPoint3(0.0f, 0.0f, -DROP_START_SPEED),
+            .velocity = thrown + RE::NiPoint3(0.0f, 0.0f, -DROP_START_SPEED),
             .spinAxis = RE::NiPoint3(std::cos(angle), std::sin(angle), 0.0f),
             // the player's feet are the floor here
             .floorZ = (std::max)(player->GetPositionZ(), world.translate.z - MAX_FALL),

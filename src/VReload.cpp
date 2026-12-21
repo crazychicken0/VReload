@@ -9,10 +9,12 @@
 #include "ReloadScripts.h"
 #include "RockCompat.h"
 
+#include "core/common/MatrixUtils.h"
 #include "core/config/ConfigBase.h"
 #include "core/devbench/DevBench.h"
 #include "core/game/Console.h"
 #include "core/game/PlayerNodes.h"
+#include "vr/game/Skelly.h"
 
 // F4SE's entry points, which hand its calls to the mod: the framework sets up logging and the config, then calls onModLoaded
 F4CF_PLUGIN_EXPORTS()
@@ -34,20 +36,58 @@ namespace
         bool reloading = false;
         std::uint32_t vetoes = 0;
         std::string manualState;
+        bool oldMagIn = false;
         vreload::ScriptedReload::Status scripted;
         vreload::CrankCharge::Status crank;
         vreload::ManualReload::SlideStatus slide;
+        std::optional<vreload::MagazineVisuals::HeldStatus> heldMagazine;
+        std::map<std::string, RE::NiTransform> leftFingers;
         vreload::GunTest::Status gunTest;
         bool frik = false;
         bool handPlaced = false;
         vreload::HammerCock::Status hammer;
         bool rockReserved = false;
+        bool heisenbergOff = false;
         bool rockReload = false;
         bool hasPouch = false;
         std::array<float, 3> pouchWorld{};
         bool hasMagWell = false;
         std::array<float, 3> magWellWorld{};
     };
+
+    // a place in devbench's state, as an add-on's hold is written
+    nlohmann::json placeJson(const RE::NiTransform& place)
+    {
+        const auto toArray = [](const auto& p) {
+            return std::array{ p.x, p.y, p.z };
+        };
+        return { { "position", toArray(place.translate) }, { "rotation", { toArray(place.rotate.entry[0]), toArray(place.rotate.entry[1]), toArray(place.rotate.entry[2]) } } };
+    }
+
+    nlohmann::json heldMagazineJson(const std::optional<vreload::MagazineVisuals::HeldStatus>& held)
+    {
+        if (!held) {
+            return nullptr;
+        }
+        auto json = placeJson(held->shapeInWrist);
+        json["shape"] = held->key;
+        return json;
+    }
+
+    // the left hand's finger bones in its wrist's space, as FRIK draws them: the pose VReload Magazine Aligner shows
+    std::map<std::string, RE::NiTransform> leftFingers()
+    {
+        std::map<std::string, RE::NiTransform> fingers;
+        if (const auto wrist = game::Skelly::findBoneWorldTransform("LArm_Hand")) {
+            for (int bone = 0; bone < 15; ++bone) {
+                const auto name = std::format("LArm_Finger{}{}", bone / 3 + 1, bone % 3 + 1);
+                if (const auto world = game::Skelly::findBoneWorldTransform(name)) {
+                    fingers[name] = common::MatrixUtils::worldToLocalTransform(*wrist, *world);
+                }
+            }
+        }
+        return fingers;
+    }
 }
 
 namespace vreload
@@ -68,8 +108,14 @@ namespace vreload
             "its pivot, axis and handle in world space, whether held, its angle, the winding toward the next charge and the charges wound; magazineSlide: the line a gun's "
             "magazine "
             "slides in along (its reload animation's): whether on it, how far out, the magazine's seat and the line's open end in world space, and where the controller holds the "
-            "magazine in hand (heldWorld: move the offhand by openWorld - heldWorld to put it on the line); hammer: a revolver's hammer to be cocked (the gun hand's stick back, "
-            "or the offhand's palm swiped from spurWorld toward cockedWorld); rock: whether the offhand is reserved with ROCK and A releases the "
+            "magazine in hand (heldWorld: move the offhand by openWorld - heldWorld to put it on the line); magazineInHand: the magazine in the offhand, its main shape in the "
+            "drawn wrist's space as an add-on's hold has it (null with none); scriptedReload.gunHand: the gun hand works this step (a lever), pushed toward the offhand and back "
+            "once steadied says the offhand is on the gun (targetWorld); eachRound: rounds go in one at a time, canFire: and the gun can fire meanwhile; reload.oldMagIn: a fresh "
+            "magazine is in hand with the old one still in the gun, to flick it out; "
+            "leftFingers: the left hand's finger bones in its wrist's space, as drawn; hammer: a revolver's "
+            "hammer to be cocked (the gun hand's stick back, inputHidden: kept from the game, "
+            "or the offhand's palm swiped from spurWorld toward cockedWorld); rock: whether the offhand is reserved with ROCK (heisenbergGrabOff: kept from taking objects with "
+            "Heisenberg) and A releases the "
             "magazine; handPlacement: whether FRIK's API places the offhand on a part it "
             "holds (the crank's knob, a magazine on its slide), and whether it does now; gunTest: bTestAllGuns, the gun lent to be tried (number of count) and whether it is in "
             "hand",
@@ -84,14 +130,18 @@ namespace vreload
                 state.reloading = _reloadSpike.isReloading();
                 state.vetoes = _reloadSpike.vetoCount();
                 state.manualState = ManualReload::stateName(_manualReload.state());
+                state.oldMagIn = _manualReload.isOldMagIn();
                 state.scripted = _manualReload.scriptedStatus();
                 state.crank = _manualReload.crankStatus();
                 state.slide = _manualReload.slideStatus();
+                state.heldMagazine = _manualReload.heldMagazine();
+                state.leftFingers = leftFingers();
                 state.gunTest = _gunTest.status();
                 state.frik = HandPlacement::hasFrik();
                 state.handPlaced = HandPlacement::isPlacing();
                 state.hammer = _manualReload.hammerStatus();
                 state.rockReserved = RockCompat::isReserved();
+                state.heisenbergOff = RockCompat::isHeisenbergOff();
                 state.rockReload = RockCompat::usesRockReload();
                 if (const auto pouch = _manualReload.pouchWorld()) {
                     state.hasPouch = true;
@@ -103,6 +153,10 @@ namespace vreload
                 }
             },
             [](const VReloadState& state) -> nlohmann::json {
+                nlohmann::json fingers;
+                for (const auto& [name, place] : state.leftFingers) {
+                    fingers[name] = placeJson(place);
+                }
                 return { { "pouchWorld", state.hasPouch ? nlohmann::json(state.pouchWorld) : nlohmann::json() },
                     { "magWellWorld", state.hasMagWell ? nlohmann::json(state.magWellWorld) : nlohmann::json() },
                     { "weapon", { { "equipped", state.hasWeapon }, { "name", state.weapon }, { "ammo", state.ammo }, { "loaded", state.loaded }, { "capacity", state.capacity } } },
@@ -110,9 +164,11 @@ namespace vreload
                         { { "gunState", state.gunState },
                             { "reloading", state.reloading },
                             { "vanillaRefillsVetoed", state.vetoes },
-                            { "manualReloadState", state.manualState } } },
+                            { "manualReloadState", state.manualState },
+                            { "oldMagIn", state.oldMagIn } } },
                     { "hammer",
                         { { "down", state.hammer.down },
+                            { "inputHidden", state.hammer.inputHidden },
                             { "spurWorld", state.hammer.spurWorld },
                             { "cockedWorld", state.hammer.cockedWorld },
                             { "palmWorld", state.hammer.palmWorld } } },
@@ -127,6 +183,10 @@ namespace vreload
                             { "ammoInHand", state.scripted.ammoInHand },
                             { "wantsPouch", state.scripted.wantsPouch },
                             { "closes", state.scripted.closes },
+                            { "gunHand", state.scripted.gunHand },
+                            { "steadied", state.scripted.steadied },
+                            { "eachRound", state.scripted.eachRound },
+                            { "canFire", state.scripted.canFire },
                             { "cycling", state.scripted.cycling },
                             { "letGo", state.scripted.letGo },
                             { "boltLockedBack", state.scripted.boltLockedBack },
@@ -143,6 +203,8 @@ namespace vreload
                             { "axisWorld", state.crank.axisWorld },
                             { "handleWorld", state.crank.handleWorld },
                             { "palmWorld", state.crank.palmWorld } } },
+                    { "magazineInHand", heldMagazineJson(state.heldMagazine) },
+                    { "leftFingers", fingers },
                     { "magazineSlide",
                         { { "hasSlide", state.slide.hasSlide },
                             { "heldAsAnimation", state.slide.heldAsAnimation },
@@ -159,7 +221,7 @@ namespace vreload
                             { "gun", state.gunTest.gun },
                             { "ready", state.gunTest.ready } } },
                     { "handPlacement", { { "frik", state.frik }, { "placing", state.handPlaced } } },
-                    { "rock", { { "reserved", state.rockReserved }, { "reloadsWithA", state.rockReload } } } };
+                    { "rock", { { "reserved", state.rockReserved }, { "heisenbergGrabOff", state.heisenbergOff }, { "reloadsWithA", state.rockReload } } } };
             });
     }
 

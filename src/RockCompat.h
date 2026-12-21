@@ -11,7 +11,8 @@ namespace vreload
      *   2 (ROCK 1.0); without either, nothing is reserved.
      * - ROCK reloads with A and lets go of the gun with the grip, so there the magazine release is A (usesRockReload).
      *
-     * Heisenberg carries an older ROCK inside its own DLL, with another API; only isHandMod covers it.
+     * Heisenberg carries an older ROCK inside its own DLL, with another API: through it the offhand takes no objects while
+     * the reload has it, and one that holds an object takes nothing from the pouch.
      * Game thread only.
      */
     class RockCompat
@@ -32,6 +33,15 @@ namespace vreload
         // the offhand kept from ROCK's two-handed hold while true: called every frame, as the reservation is a short lease
         static void reserveOffhand(bool reserve);
 
+        // the offhand holds an object of the world with Heisenberg
+        [[nodiscard]] static bool isOffhandHolding();
+
+        // Heisenberg keeps the offhand from taking objects now (devbench's state)
+        [[nodiscard]] static bool isHeisenbergOff()
+        {
+            return _grabbingOff;
+        }
+
         // reserved now (devbench's state)
         [[nodiscard]] static bool isReserved()
         {
@@ -41,9 +51,14 @@ namespace vreload
     private:
         static bool connect(std::uint32_t major);
         static std::uint32_t request(std::size_t slot);
+        static void setHeisenbergGrabbing(bool on);
 
         inline static bool _rock = false;
         inline static bool _heisenberg = false;
+        // Heisenberg's interface, none if it has no such; and the hand VReload turned off in it
+        inline static void* _heisenbergApi = nullptr;
+        inline static bool _grabbingOff = false;
+        inline static bool _offIsLeft = true;
         inline static bool _reserved = false;
         inline static bool _refusalLogged = false;
         // the connected API: its major, 0 for none, its Grab functions, and VReload's owner token in it

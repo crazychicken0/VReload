@@ -121,6 +121,35 @@ namespace
         return major == 1 ? Slots{ 3, 10, 12, 6, 7, 8, 17 } : Slots{ 3, 7, 9, 9, 10, 11, 27 };
     }
 
+    /**
+     * The start of Heisenberg's public interface, revision 1 (GetHeisenbergAPI(1)): the order of its functions is its
+     * contract. Only the ones VReload calls have their types.
+     */
+    struct HeisenbergApi
+    {
+        virtual unsigned int getBuildNumber() = 0;
+        virtual bool isHoldingObject(bool isLeft) = 0;
+        virtual bool isPulling(bool isLeft) = 0;
+        virtual bool canGrabObject(bool isLeft) = 0;
+        virtual void unused4() = 0; // GetGrabbedObject
+        virtual void unused5() = 0; // GetGrabbedNodeName
+        virtual void unused6() = 0; // GetViewCasterTarget
+        virtual void unused7() = 0; // GetPrimaryWandTarget
+        virtual void unused8() = 0; // GetSecondaryWandTarget
+        virtual void unused9() = 0; // GetSelectedObject
+        virtual void unused10() = 0; // GrabObject
+        virtual void unused11() = 0; // DropObject
+        virtual void unused12() = 0; // ForceEndGrab
+        virtual void disableHand(bool isLeft) = 0;
+        virtual void enableHand(bool isLeft) = 0;
+        virtual bool isHandDisabled(bool isLeft) = 0;
+
+    protected:
+        ~HeisenbergApi() = default;
+    };
+
+    using GetHeisenbergApi = void* (*)(unsigned int);
+
     QueryInterface queryInterface()
     {
         const auto* rock = GetModuleHandleW(L"ROCK.dll");
@@ -145,7 +174,14 @@ namespace vreload
         _rock = GetModuleHandleW(L"ROCK.dll") != nullptr;
         _heisenberg = GetModuleHandleW(L"Heisenberg_F4VR.dll") != nullptr;
         if (_heisenberg) {
-            logger::info("ROCK: Heisenberg runs, with its own copy of ROCK");
+            const auto getApi = reinterpret_cast<GetHeisenbergApi>(GetProcAddress(GetModuleHandleW(L"Heisenberg_F4VR.dll"), "GetHeisenbergAPI"));
+            _heisenbergApi = getApi ? getApi(1) : nullptr;
+            if (_heisenbergApi) {
+                logger::info("ROCK: Heisenberg runs (build {}), with its own copy of ROCK; the offhand takes no objects while a reload has it",
+                    static_cast<HeisenbergApi*>(_heisenbergApi)->getBuildNumber());
+            } else {
+                logger::info("ROCK: Heisenberg runs, with its own copy of ROCK and no interface for other mods");
+            }
         }
         if (!_rock) {
             return;
@@ -216,8 +252,42 @@ namespace vreload
         return reserve(_owner, &request);
     }
 
+    bool RockCompat::isOffhandHolding()
+    {
+        auto* api = static_cast<HeisenbergApi*>(_heisenbergApi);
+        const bool isLeft = !RE::VRSettings::IsLeftHandedMode();
+        return api && (api->isHoldingObject(isLeft) || api->isPulling(isLeft));
+    }
+
+    void RockCompat::setHeisenbergGrabbing(const bool on)
+    {
+        auto* api = static_cast<HeisenbergApi*>(_heisenbergApi);
+        if (!api || on != _grabbingOff) {
+            return;
+        }
+        if (on) {
+            api->enableHand(_offIsLeft);
+            _grabbingOff = false;
+            return;
+        }
+        const bool isLeft = !RE::VRSettings::IsLeftHandedMode();
+        // a hand that holds something keeps it, and one another mod turned off is that mod's to turn on
+        if (isOffhandHolding() || api->isHandDisabled(isLeft)) {
+            return;
+        }
+        api->disableHand(isLeft);
+        if (!api->isHandDisabled(isLeft)) {
+            logger::warn("ROCK: Heisenberg doesn't turn the offhand's grabbing off; left alone from here on");
+            _heisenbergApi = nullptr;
+            return;
+        }
+        _grabbingOff = true;
+        _offIsLeft = isLeft;
+    }
+
     void RockCompat::reserveOffhand(const bool reserve)
     {
+        setHeisenbergGrabbing(!reserve);
         if (!_major) {
             return;
         }

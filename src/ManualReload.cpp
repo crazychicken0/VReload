@@ -4,7 +4,9 @@
 #include "GameSound.h"
 #include "HandPlacement.h"
 #include "MagazineAddons.h"
+#include "MagazineGuess.h"
 #include "MagazineTable.h"
+#include "MeshReader.h"
 #include "ReloadAnimBlock.h"
 #include "ReloadScripts.h"
 #include "ReloadSpike.h"
@@ -30,6 +32,8 @@ namespace
     constexpr auto ROCK_RELOAD_WAIT = std::chrono::milliseconds(600);
     // the longest a bolt action's shot waits for its round to leave the count before its bolt cycle starts
     constexpr auto BOLT_CHARGE_WAIT = std::chrono::milliseconds(250);
+    // how fast a magazine knocked out of the gun flies forward, units a second (about 1.3 m)
+    constexpr float FLICK_THROW_SPEED = 90.0f;
 
     // the node of the weapon's mesh the magazine mounts at, by the names the meshes give it, the attach point first
     constexpr std::array<std::string_view, 3> MAG_NODE_NAMES{ "P-Mag", "WeaponMagazine", "CON_Magazine" };
@@ -88,6 +92,52 @@ namespace
             }
         }
         return true;
+    }
+
+    // whether an object's name makes it a round of the magazine, not the magazine
+    bool isRoundName(const RE::NiAVObject* object)
+    {
+        std::string name = object->name.c_str();
+        std::ranges::transform(name, name.begin(), [](const unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        constexpr std::array<std::string_view, 5> WORDS{ "bullet", "casing", "shell", "cartridge", "round" };
+        return std::ranges::any_of(WORDS, [&](const std::string_view word) {
+            return name.contains(word);
+        });
+    }
+
+    // whether the magazine's node holds another part of the gun too: another attach point or moving part with a mesh
+    bool holdsOtherParts(const RE::NiAVObject* object, const bool isTop = true)
+    {
+        const auto* node = object ? const_cast<RE::NiAVObject*>(object)->IsNode() : nullptr;
+        if (!node || node->children.empty()) {
+            return false;
+        }
+        const std::string_view name = node->name.c_str();
+        if (!isTop && (name.starts_with("P-") || (name.starts_with("Weapon") && !name.starts_with("WeaponMagazine")))) {
+            return true;
+        }
+        return std::ranges::any_of(node->children, [](const auto& child) {
+            return holdsOtherParts(child.get(), false);
+        });
+    }
+
+    // the visible shapes at or under the object, with each one's place in the weapon by the locals up to it: a gun just
+    // drawn has no right world transforms yet
+    void collectShapes(RE::NiAVObject* object, const RE::NiTransform& parentInWeapon, std::vector<std::pair<RE::BSTriShape*, RE::NiTransform>>& found)
+    {
+        if (!object || object->GetAppCulled()) {
+            return;
+        }
+        const auto inWeapon = common::MatrixUtils::localToWorldTransform(parentInWeapon, object->local);
+        if (auto* shape = object->IsTriShape()) {
+            found.emplace_back(shape, inWeapon);
+        } else if (auto* node = object->IsNode()) {
+            for (auto& child : node->children) {
+                collectShapes(child.get(), inWeapon, found);
+            }
+        }
     }
 
     // logs the objects under the magazine's node, a line each, with their positions and bounds in the weapon's space:
@@ -155,6 +205,7 @@ namespace vreload
         _hammer.clear();
         _state = State::Seated;
         _stateBeforeGrab = State::Seated;
+        _oldMagIn = false;
         _weaponFormId = 0;
         // the framework resets every suppression on a load; forget ours to match
         _reloadButtonSuppressed = false;
@@ -226,9 +277,10 @@ namespace vreload
     void ManualReload::updateOffhandWorking(const bool managed)
     {
         // until the grip is let go as well: squeezed on a seated magazine, it would take the gun at once
-        const bool working = managed && (_state == State::MagInHand || _scripted.isRunning() || _scripted.isCycling() || _crank.isWorking());
+        const bool working = managed && (_state == State::MagInHand || (_scripted.isRunning() && !_scripted.usesGunHand()) || _crank.isWorking());
         _offhandWorking = working || (managed && _offhandWorking && input::controllers().isPressHeldDown(input::Hand::Offhand, vr::k_EButton_Grip));
-        RockCompat::reserveOffhand(_offhandWorking);
+        // at the pouch too, where the same grip would take an object that lies near
+        RockCompat::reserveOffhand(_offhandWorking || (managed && isOffhandAtPouch()));
         // nor by the gun, when the hand comes to fan its hammer
         HandPlacement::holdAtController((_offhandWorking || (managed && _hammer.isHandNear())) && RockCompat::isHandMod());
     }
@@ -247,8 +299,10 @@ namespace vreload
         if (snap.weaponFormId != _weaponFormId) {
             _weaponFormId = snap.weaponFormId;
             _state = snap.ammoCount == 0 ? State::Ejected : State::Seated;
+            _oldMagIn = false;
             _chamberEmpty = snap.ammoCount == 0;
             _boltChargedAt.reset();
+            _hammerRounds = snap.ammoCount;
             _hammer.clear();
             _scripted.showBoltLockedBack(nullptr);
         }
@@ -288,21 +342,23 @@ namespace vreload
 
         if (!hammer) {
             updateBoltCycle(snap, boltCharged);
-        } else if (boltCharged && !_scripted.isRunning()) {
+        } else if (!_scripted.isRunning() && (boltCharged || (snap.ammoCount == 0 && _hammerRounds > 0 && !_hammer.isDown()))) {
+            // the last shot drops the hammer too, which the game has no event for; pulled back, the next pull is the game's
             _hammer.onShot();
         }
+        _hammerRounds = snap.ammoCount;
         if (hammer) {
             if (_scripted.isRunning()) {
                 // the reload starts with the hammer pulled back, and shows it from there
                 _hammer.clear();
             } else {
-                _hammer.onFrameUpdate(*hammer, snap.ammoCount > 0);
+                _hammer.onFrameUpdate(*hammer);
             }
         }
 
         // the game never sees its reload button, so it never plays its reload; and while the gun is empty it never sees
         // the trigger either, as a pull on an empty gun starts its auto-reload; nor while a bolt action's bolt is open
-        updateSuppression(!RockCompat::usesRockReload(), snap.ammoCount == 0 || _scripted.isCycling() || _hammer.holdsTrigger());
+        updateSuppression(!RockCompat::usesRockReload(), snap.ammoCount == 0 || _scripted.holdsTrigger() || _hammer.holdsTrigger());
 
         // the gun's magazine and its well this frame, before anything acts on them
         auto* magWellAnchor = updateMagWellAnchor(snap);
@@ -339,7 +395,7 @@ namespace vreload
             // a press just after a seat is the gun hand's grip squeezed by the reach to the well, not a release
             if (std::chrono::steady_clock::now() - _seatedAt < SEAT_EJECT_LOCKOUT) {
                 logger::info("Manual reload: magazine release ignored, just after a seat");
-            } else if (_state == State::Seated) {
+            } else if (_state == State::Seated || _oldMagIn) {
                 eject(snap, "magazine release");
             } else {
                 input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
@@ -356,9 +412,10 @@ namespace vreload
             logger::warn("Manual reload: the game reloaded through an input VReload doesn't block (refill vetoed); check kMagReleaseBinding");
         }
 
-        // 2. grab: grip in the pouch zone, only once the magazine is out (the grip is the game's elsewhere)
+        // 2. grab: grip in the pouch zone, only once the magazine is out (the grip is the game's elsewhere), or with it in
+        // on a gun the fresh one knocks it out of
         const auto& pouch = g_config.pouch;
-        const bool canGrab = _state == State::Ejected;
+        const bool canGrab = _state == State::Ejected || canFlick(snap);
         auto* pouchAnchor = updatePouchSphere(canGrab, [&] {
             return grabFromPouch(snap);
         });
@@ -382,7 +439,7 @@ namespace vreload
         const auto& well = g_config.magWell;
         _magWellSphere.onFrameUpdate(
             game::WandActivationSphere::Frame{
-                .enabled = _state == State::MagInHand && magWellAnchor != nullptr,
+                .enabled = _state == State::MagInHand && !_oldMagIn && magWellAnchor != nullptr,
                 .node = magWellAnchor,
                 .zone = well.zoneFor(game::isInPowerArmor()),
                 .bindings = {},
@@ -400,16 +457,20 @@ namespace vreload
         const auto* hold = magazineHoldFor(snap);
         if (_state == State::MagInHand) {
             const bool gripHeld = input::controllers().isPressHeldDown(input::Hand::Offhand, vr::k_EButton_Grip);
-            if (input::controllers().check(g_config.magWellSetBinding)) {
+            if (_oldMagIn && gripHeld) {
+                if (updateFlick()) {
+                    eject(snap, "knocked out by the fresh one", true);
+                }
+            } else if (!_oldMagIn && input::controllers().check(g_config.magWellSetBinding)) {
                 endSlide();
                 setMagWellHere(snap);
-            } else if (hold && gripHeld && _visuals.heldByController()) {
+            } else if (!_oldMagIn && hold && gripHeld && _visuals.heldByController()) {
                 // a gun whose animation slides its magazine in: seated only when slid home
                 if (updateSlide(*hold) == MagazineSlide::Result::Seated) {
                     endSlide();
                     seat(snap);
                 }
-            } else if ((!hold || !_visuals.heldByController()) && isOffhandAtMagWell(magWellAnchor)) {
+            } else if (!_oldMagIn && (!hold || !_visuals.heldByController()) && isOffhandAtMagWell(magWellAnchor)) {
                 // the mag well zone: a gun with no slide, or a magazine VReload couldn't copy into the hand
                 seat(snap);
             } else if (!gripHeld) {
@@ -417,6 +478,7 @@ namespace vreload
                 endSlide();
                 input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Stop);
                 _visuals.dropFromHand();
+                _oldMagIn = false;
                 setState(_stateBeforeGrab);
             }
         } else {
@@ -428,10 +490,10 @@ namespace vreload
             _twoHandedBlocked = block;
         }
 
-        _visuals.onFrameUpdate(_gunMagazine, _state == State::Seated, _state == State::MagInHand);
+        _visuals.onFrameUpdate(_gunMagazine, _state == State::Seated || _oldMagIn, _state == State::MagInHand);
         // a pistol fired dry: its slide stays back until it's charged. With the magazine out the count is always 0, so the
         // chamber says; just after a seat the count is still the old one
-        const bool firedDry = snap.ammoCount == 0 && (_chamberEmpty || (_state == State::Seated && std::chrono::steady_clock::now() - _seatedAt > SEAT_EJECT_LOCKOUT));
+        const bool firedDry = snap.ammoCount == 0 && (_chamberEmpty || _oldMagIn || (_state == State::Seated && std::chrono::steady_clock::now() - _seatedAt > SEAT_EJECT_LOCKOUT));
         _scripted.showBoltLockedBack(g_config.scriptedReloads && g_config.rackWhenEmpty && firedDry ? ReloadScripts::find(snap.weaponFormId) : nullptr);
         updateSlideStatus(hold);
     }
@@ -455,6 +517,10 @@ namespace vreload
             return;
         }
         _boltChargedAt.reset();
+        // fired while rounds were going in one by one: the bolt comes first
+        if (_scripted.canFire()) {
+            _scripted.clear();
+        }
         const auto* script = g_config.scriptedReloads ? ReloadScripts::find(snap.weaponFormId) : nullptr;
         if (!script || !g_config.manualBolt || !ScriptedReload::hasBoltCycle(*script) || _scripted.isRunning()) {
             return;
@@ -496,8 +562,9 @@ namespace vreload
             return nullptr;
         }
         const auto* script = ReloadScripts::find(snap.weaponFormId);
-        // a gun with a magazine VReload knows keeps the magazine reload, unless the scripts are asked for on those too
-        if (script && !_gunMagazineKey.empty() && !g_config.scriptedReloadsForMagazines) {
+        // a gun with a magazine VReload knows keeps the magazine reload, unless the scripts are asked for on those too; a
+        // magazine gun also with a mod's magazine that can't be shown
+        if (script && (!_gunMagazineKey.empty() || script->magazineReload) && !g_config.scriptedReloadsForMagazines) {
             return nullptr;
         }
         return script;
@@ -524,10 +591,12 @@ namespace vreload
         _crank.clear();
         // the magazine release starts the reload; with the bolt being cycled after a shot, the reload takes over from it
         if (_releasePressed) {
-            if (_scripted.isCycling()) {
+            // a loading gate has nothing to release: its rounds come from the pouch, and its lever is still to be worked
+            const bool gate = snap.ammoCount > 0 && ScriptedReload::hasLoadingGate(script);
+            if (_scripted.isCycling() && !gate) {
                 _scripted.clear();
             }
-            if (!_scripted.start(snap, script)) {
+            if (gate || !_scripted.start(snap, script)) {
                 input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
             }
         }
@@ -535,8 +604,10 @@ namespace vreload
             logger::info("Manual reload: dry fire ({})", _scripted.describe());
             input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
         }
-        updatePouchSphere(_scripted.wantsAmmoFromPouch(), [&] {
-            return _scripted.takeAmmoFromPouch(snap);
+        // a gun with a loading gate takes a round with no reload started
+        const bool anytime = !_scripted.isRunning() && ScriptedReload::takesRoundAnytime(snap, script);
+        updatePouchSphere(_scripted.wantsAmmoFromPouch() || anytime, [&] {
+            return (!anytime || _scripted.start(snap, script)) && _scripted.takeAmmoFromPouch(snap, script);
         });
         _magWellSphere.onFrameUpdate(game::WandActivationSphere::Frame{ .enabled = false }, [](const input::InputBinding&) {
             return false;
@@ -547,8 +618,21 @@ namespace vreload
         _visuals.onFrameUpdate(_gunMagazine, true, false);
     }
 
-    RE::NiNode* ManualReload::updatePouchSphere(const bool canGrab, const std::function<bool()>& grab)
+    bool ManualReload::isOffhandAtPouch() const
     {
+        const auto* offhand = game::getOffhandWandNode();
+        if (!_pouchLive || !_pouchWorld || !offhand) {
+            return false;
+        }
+        // a bit before it gets there
+        return (offhand->world.translate - *_pouchWorld).Length() < g_config.pouch.zoneFor(game::isInPowerArmor()).scale * SPHERE_BASE_RADIUS + 5.0f;
+    }
+
+    RE::NiNode* ManualReload::updatePouchSphere(const bool isLive, const std::function<bool()>& grab)
+    {
+        // a hand that holds something (a stimpak, a can) has no room for a magazine
+        const bool canGrab = isLive && (_offhandWorking || !RockCompat::isOffhandHolding());
+        _pouchLive = canGrab;
         const auto& pouch = g_config.pouch;
         auto* pouchAnchor = updatePouchAnchor();
         // the zone's middle, for devbench (a test puts the hand there)
@@ -606,7 +690,34 @@ namespace vreload
         }
     }
 
-    void ManualReload::eject(const AmmoSnapshot& snap, const std::string_view why)
+    bool ManualReload::canFlick(const AmmoSnapshot& snap) const
+    {
+        // only a magazine VReload shows, and not a full one: there's nothing to load
+        if (!g_config.magFlick || !g_config.scriptedReloads || _state != State::Seated || !_gunMagazine.object || snap.ammoCount >= snap.ammoCapacity || _scripted.isCycling()) {
+            return false;
+        }
+        const auto* script = ReloadScripts::find(snap.weaponFormId);
+        return script && script->magFlick;
+    }
+
+    bool ManualReload::updateFlick()
+    {
+        const auto now = std::chrono::steady_clock::now();
+        const float seconds = std::chrono::duration<float>(now - _flickFrame).count();
+        _flickFrame = now;
+        const auto* weapon = game::getWeaponNode();
+        const auto held = _visuals.heldByController();
+        if (!weapon || !held || !_gunMagazine.object) {
+            _flick.reset();
+            return false;
+        }
+        // middle against middle, in the gun's space, so a gun swung back onto the magazine counts as well
+        const auto middle = common::MatrixUtils::worldToLocalPoint(weapon->world, common::MatrixUtils::localToWorldPoint(*held, _gunMagazine.centerInMagazine));
+        const auto old = common::MatrixUtils::localToWorldPoint(_gunMagazine.inWeapon, _gunMagazine.centerInMagazine);
+        return _flick.update({ middle.x, middle.y, middle.z }, { old.x, old.y, old.z }, { 0.0f, 1.0f, 0.0f }, seconds);
+    }
+
+    void ManualReload::eject(const AmmoSnapshot& snap, const std::string_view why, const bool flicked)
     {
         logger::info("Manual reload: eject ({}), {} rounds back to the ammo carried", why, snap.ammoCount);
         _chamberEmpty = snap.ammoCount == 0;
@@ -615,11 +726,21 @@ namespace vreload
         playMagazineSound(snap.weaponFormId, ReloadScript::Kind::Eject);
         // out along the line the game's animation slides it, then it falls
         RE::NiPoint3 slideOut;
+        RE::NiPoint3 thrown;
         auto* weapon = game::getWeaponNode();
-        if (const auto* hold = magazineHoldFor(snap); hold && weapon) {
+        if (flicked && weapon) {
+            thrown = common::MatrixUtils::localToWorldPoint(weapon->world, RE::NiPoint3(0.0f, FLICK_THROW_SPEED, 0.0f)) - weapon->world.translate;
+            input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Click);
+        } else if (const auto* hold = magazineHoldFor(snap); hold && weapon) {
             slideOut = common::MatrixUtils::localToWorldPoint(weapon->world, hold->slideOut * hold->slideLength) - weapon->world.translate;
         }
-        _visuals.dropFromGun(_gunMagazine, slideOut);
+        _visuals.dropFromGun(_gunMagazine, slideOut, thrown);
+        if (_oldMagIn) {
+            // the fresh one is still in hand, and dropping it now leaves the gun empty
+            _oldMagIn = false;
+            _stateBeforeGrab = State::Ejected;
+            return;
+        }
         setState(State::Ejected);
     }
 
@@ -690,8 +811,9 @@ namespace vreload
 
     bool ManualReload::grabFromPouch(const AmmoSnapshot& snap)
     {
-        // a magazine comes out of the pouch only once the gun's is out
-        if (_state != State::Ejected) {
+        // a magazine comes out of the pouch only once the gun's is out, or to knock it out
+        const bool flick = canFlick(snap);
+        if (_state != State::Ejected && !flick) {
             return false;
         }
         const auto carried = ReloadSpike::carriedAmmo();
@@ -703,7 +825,10 @@ namespace vreload
             return false;
         }
         logger::info("Manual reload: magazine taken from the pouch (spare rounds {})", spare);
+        MagazineAddons::reloadIfChanged();
         _stateBeforeGrab = _state;
+        _oldMagIn = flick;
+        _flick.reset();
         setState(State::MagInHand);
         return true;
     }
@@ -805,10 +930,22 @@ namespace vreload
 
         // a vanilla magazine's open end, measured from its mesh, through its shape's own transform
         const RE::NiAVObject* magShape = nullptr;
-        if (magNode) {
+        if (magNode && !g_config.ignoreMagazineTable) {
             const auto end = findMagazineEnd(magNode, magShape);
             if (end) {
                 magWellPoint = *end;
+            }
+        }
+        // a modded gun's, or a mod's in the place of a vanilla one: measured from its mesh. Not on a gun reloaded step by
+        // step, whose ammo isn't a magazine
+        bool isGuess = false;
+        if (magNode && !magShape) {
+            const auto* script = ReloadScripts::find(snap.weaponFormId);
+            if (!script || script->magazineReload) {
+                if (const auto end = measureMagazineEnd(weapon, magNode, magShape)) {
+                    magWellPoint = *end;
+                    isGuess = true;
+                }
             }
         }
 
@@ -822,7 +959,7 @@ namespace vreload
             }
             if (!magazine->parent) {
                 magazine = const_cast<RE::NiAVObject*>(magShape);
-            } else if (magazine == magShape && onlyMagazinePieces(magNode, magShape)) {
+            } else if (isGuess ? _guessIsWhole : magazine == magShape && onlyMagazinePieces(magNode, magShape)) {
                 // the magazine's shapes hang from the mount itself (the pipe guns' P-Mag holds the magazine, a casing
                 // and a bullet): the whole mount is the magazine, its rounds with it
                 magazine = magNode;
@@ -831,7 +968,12 @@ namespace vreload
                 _measuredMagazine.reset(magazine);
                 _measuredFormId = snap.weaponFormId;
                 _measured.inWeapon = common::MatrixUtils::worldToLocalTransform(weapon->world, magazine->world);
-                _measured.centerInMagazine = common::MatrixUtils::worldToLocalPoint(magazine->world, magShape->worldBound.center);
+                // by its place in the gun, as the two move together
+                _measured.shapeInMagazine = common::MatrixUtils::worldToLocalTransform(magazine->world, magShape->world);
+                // from the mesh's own bound: the world one lags a gun that moves
+                auto* geometry = const_cast<RE::NiAVObject*>(magShape)->IsGeometry();
+                _measured.centerInMagazine = geometry ? common::MatrixUtils::localToWorldPoint(_measured.shapeInMagazine, geometry->GetRuntimeData().modelBound.center)
+                                                      : common::MatrixUtils::worldToLocalPoint(magazine->world, magShape->worldBound.center);
                 _magEndInWeapon = common::MatrixUtils::worldToLocalPoint(weapon->world, magWellPoint);
             } else if (_measuredMagazine.get() == magazine && _measuredFormId == snap.weaponFormId) {
                 magWellPoint = common::MatrixUtils::localToWorldPoint(weapon->world, _magEndInWeapon);
@@ -865,9 +1007,10 @@ namespace vreload
                     set->second.z);
             } else if (magShape) {
                 const auto local = common::MatrixUtils::worldToLocalPoint(weapon->world, magWellPoint);
-                logger::info("Manual reload: '{}' mag well at the open end of its magazine '{}', from the mesh table, at [{:.1f}, {:.1f}, {:.1f}] (weapon space)",
+                logger::info("Manual reload: '{}' mag well at the open end of its magazine '{}', {}, at [{:.1f}, {:.1f}, {:.1f}] (weapon space)",
                     snap.weaponName,
                     magShape->name.c_str(),
+                    isGuess ? "measured from its mesh" : "from the mesh table",
                     local.x,
                     local.y,
                     local.z);
@@ -906,7 +1049,7 @@ namespace vreload
             auto objectInWrist = _visuals.objectInWrist();
             if (!objectInWrist && _state != State::MagInHand && _lastHoldCheckedFormId != snap.weaponFormId) {
                 _lastHoldCheckedFormId = snap.weaponFormId;
-                _animationHold = MagazineVisuals::animationHold(weapon, _gunMagazine, *hold);
+                _animationHold = MagazineVisuals::findHold(weapon, _gunMagazine, hold);
             }
             if (!objectInWrist) {
                 objectInWrist = _animationHold;
@@ -991,6 +1134,111 @@ namespace vreload
                     return found;
                 }
             }
+        }
+        return std::nullopt;
+    }
+
+    std::optional<RE::NiPoint3> ManualReload::measureMagazineEnd(RE::NiNode* weapon, RE::NiAVObject*& node, const RE::NiAVObject*& shape)
+    {
+        const auto result = [&]() -> std::optional<RE::NiPoint3> {
+            if (!_guessShape) {
+                return std::nullopt;
+            }
+            node = _guessNode.get();
+            shape = _guessShape.get();
+            return common::MatrixUtils::localToWorldPoint(shape->world, _guessEnd);
+        };
+        // once a mesh, while its magazine shows; one with none is looked at again now and then, as its parts load late
+        const auto now = std::chrono::steady_clock::now();
+        const auto isInWeapon = [&](const RE::NiAVObject* object) {
+            while (object && object != weapon) {
+                object = object->parent;
+            }
+            return object != nullptr;
+        };
+        if (_guessShape && isInWeapon(_guessShape.get())) {
+            // the draw animation moves the magazine in the gun: once more after it, the magazine in its place
+            if (_guessSettled || now - _guessAt < std::chrono::milliseconds(2000) || _state != State::Seated || _visuals.isHidden(_guessNode.get()) ||
+                _visuals.isHidden(_guessShape.get())) {
+                return result();
+            }
+            _guessSettled = true;
+        } else {
+            _guessSettled = false;
+        }
+        if (!_guessShape && now - _guessAt < std::chrono::milliseconds(500)) {
+            return std::nullopt;
+        }
+        _guessAt = now;
+        _guessNode.reset();
+        _guessShape.reset();
+        // the attach point may be there and empty, the magazine under the bone that moves it
+        for (const auto name : MAG_NODE_NAMES) {
+            auto* candidate = RE::NiNodeUtils::FindObject(weapon, name);
+            if (!candidate) {
+                continue;
+            }
+            auto parentInWeapon = identityTransform();
+            for (const RE::NiAVObject* up = candidate->parent; up && up != weapon; up = up->parent) {
+                parentInWeapon = common::MatrixUtils::localToWorldTransform(up->local, parentInWeapon);
+            }
+            std::vector<std::pair<RE::BSTriShape*, RE::NiTransform>> shapes;
+            collectShapes(candidate, parentInWeapon, shapes);
+
+            struct Piece
+            {
+                RE::BSTriShape* shape;
+                RE::NiTransform inWeapon;
+                RE::NiPoint3 center;
+                float radius;
+            };
+
+            std::vector<Piece> pieces;
+            for (const auto& [part, inWeapon] : shapes) {
+                if (!isRoundName(part)) {
+                    const auto& bound = part->GetRuntimeData().modelBound;
+                    pieces.push_back({ part, inWeapon, common::MatrixUtils::localToWorldPoint(inWeapon, bound.center), bound.fRadius * inWeapon.scale });
+                }
+            }
+            if (pieces.empty()) {
+                continue;
+            }
+            const auto largest = *std::ranges::max_element(pieces, {}, &Piece::radius);
+            // what hangs from the mount away from the magazine isn't it; beside other parts only the largest shape is taken
+            bool whole = !holdsOtherParts(candidate);
+            std::vector<MagazineGuess::Point> points;
+            for (const auto& piece : pieces) {
+                if (piece.shape != largest.shape && (!whole || (piece.center - largest.center).Length() > largest.radius)) {
+                    whole = false;
+                    logger::debug("Manual reload: '{}' beside the magazine '{}' is not taken for it", piece.shape->name.c_str(), largest.shape->name.c_str());
+                    continue;
+                }
+                for (const auto& corner : MeshReader::readTriangles(piece.shape)) {
+                    const auto p = common::MatrixUtils::localToWorldPoint(piece.inWeapon, corner);
+                    points.push_back({ p.x, p.y, p.z });
+                }
+            }
+            const auto guess = MagazineGuess::measure(points);
+            if (!guess) {
+                continue;
+            }
+            _guessNode.reset(candidate);
+            _guessShape.reset(largest.shape);
+            _guessEnd = common::MatrixUtils::worldToLocalPoint(largest.inWeapon, RE::NiPoint3(guess->end[0], guess->end[1], guess->end[2]));
+            _guessIsWhole = whole;
+            logger::info(
+                "Manual reload: magazine '{}' under '{}' is in no table: its open end measured at [{:.1f}, {:.1f}, {:.1f}] (weapon space), [{:.2f}, {:.2f}, {:.2f}] in its own{}{}",
+                largest.shape->name.c_str(),
+                name,
+                guess->end[0],
+                guess->end[1],
+                guess->end[2],
+                _guessEnd.x,
+                _guessEnd.y,
+                _guessEnd.z,
+                whole ? "" : "; beside other parts",
+                _guessSettled ? " (settled)" : "");
+            return result();
         }
         return std::nullopt;
     }

@@ -110,7 +110,9 @@ def build(path):
         if math.dist(rest[:3], [0, 0, 0]) > 150:
             continue
         # a node that jumps across the gun in one frame isn't animated, it's placed late (an optic of another mesh)
-        if any(math.dist(states[k][0][:3], states[k - 1][0][:3]) > 25 for k in range(1, len(states))):
+        # (but an ammo part thrown far away is swapped for the new one out of sight: the Acid Soaker's tank)
+        if any(math.dist(states[k][0][:3], states[k - 1][0][:3]) > 25 and not (name in AMMO_PARTS and math.dist(states[k - 1][0][:3], rest[:3]) > 2 * LEAVES)
+               for k in range(1, len(states))):
             continue
         point = grab_point(name)
         handles = [apply(track[i][0], point) if track[i] else None for i in window]

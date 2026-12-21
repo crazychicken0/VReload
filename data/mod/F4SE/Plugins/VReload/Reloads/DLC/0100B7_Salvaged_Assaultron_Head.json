@@ -1,0 +1,1 @@
+{"gun":"Salvaged Assaultron Head","formId":"0100B7","plugin":"DLCRobot.esm","ammo":"Fusion Cell","capacity":5,"magazine":"","start":0.417,"stop":1.23,"refill":0.579,"steps":[{"kind":"insert","driver":"","t0":0.42,"t1":1.0,"path":[[0.0,8.5,5.0]],"load":true,"sounds":[{"at":1.0,"sound":"DLC01WPNAssaultronHeadCharge"}]}],"parts":{}}

@@ -6,12 +6,13 @@ The animations come from FO4VR's own archive (ba2_list.py extracts them to .loca
 script is matched to the animation whose gun parts move as the recording of that gun's reload has them (the parts'
 poses against the Weapon bone, time-aligned on the reload's start), so no table of names is needed.
 
-    python hand_holds.py [--hkx <folder>] [--print] [gun-name-filter ...]
+    python hand_holds.py [--hkx <folder>] [--scripts <folder>] [--print] [gun-name-filter ...]
 
 Holds written (all in the weapon's space, the wrist being the LArm_Hand bone):
   - "crank":    the wrist's rotation while it winds, and its offset from the handle's grip point
   - "magazine": the magazine part's pose in the wrist's space while the hand carries it in (how it sits in the hand),
                 and the wrist's pose against the magazine as it seats
+  - "ammo":     the part an insert step brings (a cell, a canister, a rocket), in the wrist's space while it's carried
 """
 import glob
 import json
@@ -195,6 +196,37 @@ def magazine_hold(script, anim, skeleton, idx):
         "wristDistance": round(math.dist(in_hand[3], [0, 0, 0]), 2),
     }
 
+def ammo_hold(script, anim, skeleton, idx):
+    """How the hand holds the part an insert step brings: its pose in the wrist's space, from the longest stretch of the
+    step the two move together."""
+    step = next((s for s in script["steps"] if s["kind"] == "insert" and s["driver"]), None)
+    if not step or step["driver"] not in idx:
+        return None
+    part, hand = idx[step["driver"]], idx["LArm_Hand"]
+    point = script["parts"][step["driver"]]["point"]
+    runs, run, last = [], [], None
+    t = step["t0"] - script["start"]
+    while t <= step["t1"] - script["start"]:
+        world = h.model_pose(skeleton, anim, t)
+        p, q = h.relative(world, part, hand)
+        in_world = [world[part][0][i] + v for i, v in enumerate(h.q_rotate(world[part][1], point))]
+        off = math.dist(in_world, palm(world, idx))
+        still = last and math.dist(p, last[0]) < 0.35 and quat_angle(q, last[1]) < 3.0
+        if off < 14.0 and (still or not run):
+            run.append((t, p, q, off))
+        else:
+            runs.append(run)
+            run = [(t, p, q, off)] if off < 14.0 else []
+        last = (p, q)
+        t += 1.0 / 60
+    best = max(runs + [run], key=len)
+    if len(best) < 8:
+        return None
+    t, p, q, off = best[len(best) // 2]
+    return {"part": step["driver"], "at": round(t, 3), "frames": len(best), "inWrist": {"translate": [round(v, 3) for v in p], "rotate": game_rows(q)},
+            "fromPalm": round(off, 2)}
+
+
 def main(argv):
     show = "--print" in argv
     argv = [a for a in argv if a != "--print"]
@@ -203,16 +235,25 @@ def main(argv):
         i = argv.index("--hkx")
         hkx = argv[i + 1]
         del argv[i:i + 2]
+    scripts = SCRIPTS
+    if "--scripts" in argv:
+        i = argv.index("--scripts")
+        scripts = argv[i + 1]
+        del argv[i:i + 2]
     filters = [a.lower() for a in argv]
     skeleton = h.load_skeleton(glob.glob(os.path.join(hkx, "**", "Character", "_1stPerson", "CharacterAssets", "skeleton.hkx"), recursive=True)[0])
     idx = {n: i for i, n in enumerate(skeleton["names"])}
     candidates = []
-    for path in sorted(glob.glob(os.path.join(hkx, "Meshes", "Actors", "Character", "_1stPerson", "Animations", "**", "WPNReload*.hkx"), recursive=True)):
-        candidates.append((os.path.relpath(path, os.path.join(hkx, "Meshes", "Actors", "Character", "_1stPerson", "Animations")), h.load_animation(path)))
-    for name in sorted(os.listdir(SCRIPTS)):
+    # the game's, and those of the DLCs and mods, each under a folder of its own (Actors\DLC03\Character\_1stPerson\...)
+    for path in sorted(glob.glob(os.path.join(hkx, "Meshes", "Actors", "**", "_1stPerson", "Animations", "**", "WPNReload*.hkx"), recursive=True)):
+        try:
+            candidates.append((path.split(os.path.join("_1stPerson", "Animations") + os.sep, 1)[1], h.load_animation(path)))
+        except IndexError:
+            print(f"{path}: not a spline-compressed animation; skipped")
+    for name in sorted(os.listdir(scripts)):
         if not name.endswith(".json") or not all(f in name.lower() for f in filters):
             continue
-        path = os.path.join(SCRIPTS, name)
+        path = os.path.join(scripts, name)
         with open(path, encoding="utf-8") as fh:
             script = json.load(fh)
         scored = find_animation(script, candidates, skeleton, idx)
@@ -229,7 +270,10 @@ def main(argv):
         m = magazine_hold(script, anim, skeleton, idx)
         if m:
             holds["magazine"] = m
-        print(f"{script['gun']:<28} {anim_path:<52} error {error:6.2f}{runner}  holds: {', '.join(k for k in holds if k in ('crank', 'magazine')) or '-'}")
+        a = ammo_hold(script, anim, skeleton, idx) if error < 3.0 else None
+        if a:
+            holds["ammo"] = a
+        print(f"{script['gun']:<28} {anim_path:<52} error {error:6.2f}{runner}  holds: {', '.join(k for k in holds if k in ('crank', 'magazine', 'ammo')) or '-'} {(a['fromPalm'], a['frames']) if a else ''}")
         if not show:
             script["holds"] = holds
             with open(path, "w", encoding="utf-8") as fh:

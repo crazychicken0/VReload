@@ -71,6 +71,9 @@ namespace vreload
         hintColor = color.value_or(DEFAULT_HINT_COLOR);
         manualBolt = config[DEFAULT_SECTION]["bManualBolt"].value_or(true);
         cockRevolvers = config[DEFAULT_SECTION]["bCockRevolvers"].value_or(true);
+        magFlick = config[DEFAULT_SECTION]["bMagFlick"].value_or(true);
+        ignoreMagazineTable = config["Debug"]["bIgnoreMagazineTable"].value_or(false);
+        loadEachRound = config[DEFAULT_SECTION]["bLoadEachRound"].value_or(true);
         cockHammerBinding = getInputBindingValue(config, DEFAULT_SECTION, "kCockHammerBinding", DEFAULT_COCK_HAMMER_BINDING);
         rackWhenEmpty = config[DEFAULT_SECTION]["bRackWhenEmpty"].value_or(true);
         _installerChoices = config[DEFAULT_SECTION]["sInstallerChoices"].value_or(std::string());

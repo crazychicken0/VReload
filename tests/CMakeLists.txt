@@ -15,8 +15,10 @@ add_executable(${PROJECT_NAME}_tests
   ExampleTests.cpp
   reload/ReloadPathTests.cpp
   reload/MagazineSlideTests.cpp
+  reload/MagazineGuessTests.cpp
   reload/HintColorTests.cpp
   reload/HandSlapTests.cpp
+  reload/LeverPushTests.cpp
   # the plain-std sources under test, as ${SOURCE_DIR}/<area>/<file>.cpp
   ${SOURCE_DIR}/ReloadPath.cpp
   ${SOURCE_DIR}/MagazineSlide.cpp

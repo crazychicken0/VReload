@@ -6,7 +6,7 @@ build_reloads.py takes a part's grab point from the middle of its bounds, which 
 a hand's length in front of the handle: the player would reach for the wrong spot and turn it the wrong way. A bolt that
 turns (it lifts before it slides) is taken by its knob: the bolt's vertices farthest from the axis it turns about.
 
-    python -I tools/reload-anims/bolt_handles.py <script-filter> <mesh> [--ba2 <archive>] [--print]
+    python -I tools/reload-anims/bolt_handles.py <script-filter> <mesh> [--ba2 <archive>] [--scripts <folder>] [--print]
 
 <mesh> is the .nif in the archive that holds the gun's WeaponBolt node with its shapes (Meshes\\Weapons\\HuntingRifle\\
 HuntingRifleReceiver_1.nif), or a loose .nif file. The archive defaults to FO4VR's "Fallout4 - Meshes.ba2" under
@@ -111,13 +111,18 @@ def main(argv):
         i = argv.index("--ba2")
         archive = argv[i + 1]
         del argv[i:i + 2]
+    scripts = SCRIPTS
+    if "--scripts" in argv:
+        i = argv.index("--scripts")
+        scripts = argv[i + 1]
+        del argv[i:i + 2]
     if len(argv) != 2:
         raise SystemExit(__doc__)
     flt, mesh = argv[0].lower(), argv[1]
-    names = [n for n in sorted(os.listdir(SCRIPTS)) if n.endswith(".json") and flt in n.lower()]
+    names = [n for n in sorted(os.listdir(scripts)) if n.endswith(".json") and flt in n.lower()]
     if len(names) != 1:
         raise SystemExit(f"'{flt}' matches {len(names)} scripts: {names}")
-    path = os.path.join(SCRIPTS, names[0])
+    path = os.path.join(scripts, names[0])
     with open(path, encoding="utf-8") as fh:
         script = json.load(fh)
     keys = script["parts"]["WeaponBolt"]["keys"]

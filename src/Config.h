@@ -91,6 +91,12 @@ namespace vreload
             .axis = input::Axis::Thumbstick,
             .direction = input::Direction::Down };
         input::InputBinding cockHammerBinding = DEFAULT_COCK_HAMMER_BINDING;
+        // a gun whose script allows it (an AK): the fresh magazine in hand knocks the old one out
+        bool magFlick = true;
+        // for testing: every magazine is measured as a modded gun's is, the table and add-ons unused ([Debug], not shipped)
+        bool ignoreMagazineTable = false;
+        // the double barrel and the lever action take their rounds one at a time
+        bool loadEachRound = true;
         // a magazine gun reloaded from empty has its charging handle or slide worked before it fires
         bool rackWhenEmpty = true;
 

@@ -21,21 +21,24 @@ namespace vreload
         struct Status
         {
             bool down = false;
+            bool inputHidden = false; // the cocking input is kept from the game
             std::array<float, 3> spurWorld{};
             std::array<float, 3> cockedWorld{};
             std::array<float, 3> palmWorld{};
         };
 
-        [[nodiscard]] const Status& status() const
+        [[nodiscard]] Status status() const
         {
-            return _status;
+            auto status = _status;
+            status.inputHidden = _suppressed;
+            return status;
         }
 
         // the shot let the hammer down
         void onShot();
 
-        // a frame with the gun in hand and no reload running; canCock while it has rounds
-        void onFrameUpdate(const ReloadScript& script, bool canCock);
+        // a frame with the gun in hand and no reload running
+        void onFrameUpdate(const ReloadScript& script);
 
         // the stick given back to the game, the hammer left as it is (a menu, the gun put away)
         void pause();

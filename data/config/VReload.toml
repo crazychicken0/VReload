@@ -67,6 +67,14 @@ bManualBolt = true
 bCockRevolvers = true
 kCockHammerBinding = { hand = "primary", type = "axis", direction = "down" }
 
+# The Handmade Rifle: with the old magazine still in, take a fresh one from the pouch and flick it forward into the old one
+# to knock it out, then rock the fresh one in. The magazine release still works. Off, only the release takes it out.
+bMagFlick = true
+
+# The Double-Barrel Shotgun and the Lever Action Rifle: load one round at a time. The lever action takes a round from the pouch
+# at any time, and either can be closed and fired before it's full. Off, one trip to the pouch loads them all.
+bLoadEachRound = true
+
 # A gun with a magazine, reloaded from empty: work its charging handle or slide before it fires. Off, it is ready as soon
 # as the magazine is in.
 bRackWhenEmpty = true
@@ -198,4 +206,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 18
+iVersion = 19

@@ -35,6 +35,10 @@ namespace vreload
             bool closes = false; // brings its part back to rest: a flick of the gun does it too
             bool opens = false; // opens onto the loading (a break action's barrels, a cylinder): falls open by itself, its rounds thrown out
             bool slap = false; // closed by a slap of the open hand too, with no grip (a latch)
+            bool cycles = false; // worked after each shot though its part isn't the WeaponBolt (a lever action's lever)
+            bool gunHand = false; // worked by the hand on the gun, the other holding it still (a lever action's lever)
+            bool each = false; // a load of rounds put in one at a time (bLoadEachRound), each counted as it goes in
+            std::string round; // with each: the mesh on the gun that is one round, shown in the hand
             bool springs = false; // a spring closes it (a slide, a charging handle): let go, it goes home by itself
             // a crank (degrees > 0): the part turns this far about the axis through the pivot (weapon space), and the
             // hand winds it, followed by the angle it goes round
@@ -84,7 +88,15 @@ namespace vreload
 
         // a single-action revolver's hammer: its part, cocked by hand after each shot (HammerCock); empty for none
         std::string hammer;
+        // a gun whose magazines are ejected and seated by the magazine reload: one no table knows is a mod's
+        bool magazineReload = false;
+
         std::string hammerSound; // what the game plays as it cocks
+        // when in the animation the hammer is cocked, and when it is where a shot drops it
+        float hammerCocked = 0.0f;
+        float hammerDown = 0.0f;
+        // a fresh magazine in hand can knock the old one out of the gun, flicked forward against it (an AK)
+        bool magFlick = false;
 
         // how the game's first-person reload animation holds the gun's parts with the left hand (tools/reload-anims/
         // hand_holds.py), in the weapon's space and the game's matrix convention
@@ -107,6 +119,9 @@ namespace vreload
         };
 
         std::optional<MagazineHold> magazineHold;
+
+        // the part an insert step brings, in the wrist's space as the animation's hand carries it
+        std::optional<RE::NiTransform> ammoInWrist;
     };
 
     /**

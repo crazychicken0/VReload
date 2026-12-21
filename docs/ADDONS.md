@@ -21,7 +21,12 @@ holding it meets the gun. VReload finds it, in order:
    these: they are keyed by form ID, which depends on the load order.
 2. **An add-on magazine file** (this guide), by the magazine's shape name.
 3. VReload's built-in table of vanilla magazines (`src/MagazineTable.h`), by shape name.
-4. A guess: below the magazine's mount node, or under the weapon. The log says so.
+4. **Measured from its mesh**, while the game has the gun drawn: the magazine's largest shape under the first of those
+   nodes that has one (and what lies by it, not a round by its name), its end farthest below the gun, or out to the
+   side for one that lies across it. Within about 2 units of the hand-measured ends for the vanilla magazines; the log
+   says "measured from its mesh". Not for a gun with a step-by-step reload script that lacks `magazineReload` (below),
+   whose ammo isn't a magazine.
+5. A guess: below the magazine's mount node, or under the weapon. The log says so.
 
 A magazine is found by its **shape's name** in the gun's first-person mesh, under the gun's `P-Mag`, `WeaponMagazine`
 or `CON_Magazine` node. The name doesn't depend on the load order, so one add-on file works for every player.
@@ -47,7 +52,7 @@ MyRifleMagLarge = [0.06, 0.48, -11.60]
 - **Value:** `[x, y, z]`, the magazine's open end in that **shape's own frame** (its vertex coordinates), in game units
   (one is about 1.4 cm). VReload turns it into the world point through the shape's transform in game, so it holds on
   any receiver the magazine fits.
-- Files load once, when the game finishes loading, in file-name order; a later file wins a shape two files give, and
+- Files load when the game finishes loading, and again when one has changed, in file-name order; a later file wins a shape two files give, and
   any file wins over the built-in table. `VReload.log` (`Documents\My Games\Fallout4VR\F4SE\`) lists each file and how
   many magazines it gave, or why it was skipped.
 
@@ -135,15 +140,42 @@ under the mount node's child that holds the measured shape, so a magazine whose 
 with them. Where the shapes hang from the mount itself (the pipe guns' `P-Mag` holds the magazine, a casing and a
 bullet), the whole mount is the magazine, if everything else under it is named as a round (`bullet`, `casing`,
 `round`, `shell`, `cartridge`, `ammo`): name a magazine's round shapes so. The copy in hand, a full magazine, shows its
-rounds even where the game hides them on the empty gun. A gun with no entry reloads with an invisible magazine, as before.
+rounds even where the game hides them on the empty gun. A magazine in no table, measured from its mesh (above), is shown
+the same way, in the palm unless the gun's script has a hold that fits it; an add-on entry still places its well better.
 
 A skinned magazine mesh (one bound to bones) isn't copied, and the log says so; the gun's magazine is still hidden.
 
 ### How the magazine is held
 
-A gun whose reload script has a magazine hold (`holds.magazine`, below) holds its magazine as the game's
-first-person reload animation does, and slides it in along the animation's line: see
-[Hand holds](#hand-holds-holds). The rest of this section is the older recorded hold, used without one.
+VReload uses the first of these that a magazine has:
+
+1. An add-on's **`[Holds]`** entry, set by hand for that magazine.
+2. Its gun's reload script's magazine hold (`holds.magazine`, below): as the game's first-person reload animation
+   holds it. See [Hand holds](#hand-holds-holds).
+3. The older recorded hold, at the end of this section.
+
+A mod that replaces a gun's mesh and keeps the vanilla animations gets the vanilla hold, which is for another magazine:
+if it sits wrong in the hand, give it a `[Holds]` entry. The easy way is
+[VReload Magazine Aligner](https://github.com/crazychicken0/VReload-Magazine-Aligner), a page that shows the magazine in
+the hand in 3D, lets you drag it into place and writes the add-on (the open end too):
+
+```toml
+[Holds]
+MyRifleMag = { position = [8.344, -5.813, 2.897], rotation = [[0.315, 0.0039, -0.9491], [0.9434, -0.1108, 0.3127], [-0.104, -0.9938, -0.0386]] }
+```
+
+- **Key:** the magazine's main shape, as in `[Magazines]`, in the same file. The shape needs a `[Magazines]` entry too,
+  from this add-on or the built-in table, or VReload doesn't show the magazine at all.
+- **`position`:** the shape's origin in the space of the left wrist bone (`LArm_Hand`), in game units.
+- **`rotation`:** three rows, where the shape's x, y and z axes point in the wrist's space. It has to be a plain turn (no
+  mirror, no scale), or the entry is skipped and the log says so.
+- It is the left hand's, so it isn't used in left-handed mode.
+- The files are read again each time a magazine is taken from the pouch, so a hold can be tuned with the game running.
+  VReload's devbench state (`magazineInHand`) gives the hold of the magazine in hand in the same numbers.
+
+`[Holds]` needs a VReload newer than 0.3.0.
+
+#### The recorded hold
 
 Note: FO4VR doesn't animate the hands in its reload (the hand bones stay still while the gun's parts move), so a hold
 recorded this way is only where the hand happens to be; it is kept for guns whose animation does move the hand.
@@ -184,11 +216,19 @@ it along:
 - `eject`: the ammo part (a cell, a canister) slides out and falls, by itself.
 - `insert`: the offhand takes ammo from the pouch, brings it to the start of the path's last 10 units (the port), and
   pushes it in along them. A step with no `driver` and a one-point path is a **load**: loose rounds (shells, a
-  revolver's rounds) put in at that point, the chamber.
+  revolver's rounds) put in at that point, the chamber. With `"each": true` they go in **one at a time**
+  (`bLoadEachRound`), each counted as it goes in: see below.
 
 While a reload runs, every moving part of the gun is shown as the animation has it at the moment the steps have
 reached, so a part that moves with another one (a cover opening as the cell comes out) moves too. The gun fills when
 the last step is done; with a round left in the chamber, a bolt or charging handle step after the insert is skipped.
+
+A load with `"each": true` takes one round from the pouch at a time, and `"round"` names the mesh on the gun that is one
+round (`"ShotgunShellR"`, without a `:n`), which is shown in the hand. With a move marked `"opens": true` before it (a double barrel),
+the gun opens on the magazine release, throws out only the rounds that were fired, and is closed with any number in, by
+the next move or a flick. As the script's **first** step it is a loading gate (a lever action): a round is taken from the
+pouch at any time with no release, and the gun can be fired meanwhile unless it was empty, when the moves after the load
+(the lever) come first, as soon as the player works them. A gun that holds more than 10 takes a tenth at a time.
 
 A magazine gun keeps its magazine reload, but when it was fired dry, the magazine seated leaves it empty until the
 first `WeaponBolt` move after its script's last insert (the charging handle, the slide, the bolt) is worked.
@@ -205,8 +245,18 @@ goes, with no grip.
 
 A single-action revolver's script names the part that is its hammer, beside its `steps`: `"hammer": "WeaponExtra1"`, and
 `"hammerSound"`, the sound (by editor ID) it cocks with. After a shot the gun is then held until the player cocks it
-(`bCockRevolvers`). The steps need a `move` of that part that pulls the hammer back (its path's end is taken for where
-the fallen hammer is, its start for where it is cocked), and the gun a bolt animation after each shot, as the .44 has.
+(`bCockRevolvers`). Where the hammer is cocked and where a shot drops it come from a `move` of that part that pulls it back
+(its start and its end); steps without one need `"hammerTimes": [cocked, dropped]`, the times in the part's `keys` it is
+at each. Without either the hammer isn't shown and can't be fanned. The part's `point` is the spur. The gun needs a bolt
+animation after each shot, as the .44 has.
+
+A magazine gun's script has `"magazineReload": true` beside its `steps`: it keeps the magazine reload, and a mod's
+magazine in its place (a replacer's, under the same form ID) is measured from its mesh, not taken for a step-by-step
+reload. Set it in a modded gun's script whose ammo is a detachable magazine.
+
+A gun whose magazine rocks in, as an AK's does, can have `"magFlick": true` beside its `steps`: with the old magazine
+still in and some rounds fired, the player can take a fresh one from the pouch and flick it forward into the old one to
+knock it out (`bMagFlick`). It needs a magazine VReload knows.
 
 Mark what drops out by itself as an `eject` and what comes from the pouch as an `insert`, not as moves: a move is
 something the hand takes hold of. `build_reloads.py` tells them apart by the part's name (`WeaponMagazine`); the vanilla
@@ -221,6 +271,13 @@ bolt-action) has its bolt worked after every shot: each of its script's `WeaponB
 skipped, while the trigger is held back from the game; the gun keeps its rounds. The last round fired leaves it to the
 reload's own bolt steps. On a gun reloaded step by step, the magazine release during the cycle starts the reload
 instead.
+
+A gun whose bolt is worked by another part (a lever action's lever) has `"cycles": true` on that part's moves: they count
+as its bolt's. The gun still has to send `boltChargeStart` after a shot.
+
+With `"gunHand": true` as well, the hand on the gun works the part, as a lever action's is: with the offhand holding the
+gun ahead of it, the gun hand pushes forward to do the first move and pulls back to do the one marked `"closes": true`
+(about 8 cm each), while the gun stays with the offhand. With no offhand on the gun, a flick of it does both.
 
 A turning bolt is taken by its handle's knob, not the middle of its bounds (which `build_reloads.py` takes, a hand's
 length in front of the handle): `tools/reload-anims/bolt_handles.py <script filter> <mesh>` measures the knob from the
@@ -280,6 +337,10 @@ far its gun parts are from the recording's (units, plus degrees / 10); `from`/`t
   before it seats (up to 12 units): `rest` the bone's seat, `out` the unit direction away from it, `length`, and
   `offLine` how far the animation strays from the line (a check, not read). `inWrist` is the bone's pose in the
   wrist's space as it seats: how the hand holds the magazine.
+- `ammo` (a step-by-step gun's): `{ "part", "at", "frames", "inWrist": { "translate", "rotate" }, "fromPalm" }`, the
+  part its insert step brings (`part`, a fusion cell, a fuel tank) in the wrist's space at animation time `at`, where
+  the animation holds it still for `frames` frames; `fromPalm`, its grip point's distance from the palm, is a check.
+  The copy in the offhand sits in the hand so; without it, in the palm.
 
 In game, with a magazine VReload shows (above): the copy in the offhand sits in the hand FRIK draws as `inWrist` has
 it, unless that puts the magazine's middle more than 8 units from the palm (the animation is another magazine's: the
@@ -342,4 +403,3 @@ Each adds its per-gun data, and its section, here when it lands:
 
 - Chambering on magazine guns: racking the slide or the charging handle (their scripts have it; on with
   `bScriptedReloadsForMagazines`).
-- Per-round loading for shotguns, revolvers and bolt actions (a load step puts all the rounds in at once).

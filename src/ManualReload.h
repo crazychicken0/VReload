@@ -3,6 +3,7 @@
 #include "AmmoProbe.h"
 #include "CrankCharge.h"
 #include "HammerCock.h"
+#include "HandSlap.h"
 #include "MagazineSlide.h"
 #include "MagazineVisuals.h"
 #include "ReloadScripts.h"
@@ -50,6 +51,12 @@ namespace vreload
         // before a load, while the old world is still there: takes the magazines VReload made out of it
         void onSessionUnloading();
 
+        // a fresh magazine in hand, the old one still in the gun (devbench's state)
+        [[nodiscard]] bool isOldMagIn() const
+        {
+            return _oldMagIn;
+        }
+
         [[nodiscard]] State state() const
         {
             return _state;
@@ -59,8 +66,15 @@ namespace vreload
 
     private:
         void updateGun(const AmmoSnapshot& snap, const ReloadSpike& spike, bool enabled);
-        void eject(const AmmoSnapshot& snap, std::string_view why);
+        // the gun's magazine out of it, its rounds back to the ammo carried; flicked: knocked forward by the one in hand
+        void eject(const AmmoSnapshot& snap, std::string_view why, bool flicked = false);
         bool grabFromPouch(const AmmoSnapshot& snap);
+
+        // whether a fresh magazine can be taken with the old one still in, to knock it out (its script's magFlick)
+        [[nodiscard]] bool canFlick(const AmmoSnapshot& snap) const;
+
+        // the magazine in hand, with the old one still in the gun: true on the frame it hits the old one, going forward
+        bool updateFlick();
         void seat(const AmmoSnapshot& snap);
         void setState(State state);
         // takes the reload button (the magazine release) and, on an empty gun, the trigger from the game, or gives them back
@@ -72,8 +86,11 @@ namespace vreload
         // a frame of the step-by-step reload: the release starts it, the pouch gives its ammo
         void updateScripted(const AmmoSnapshot& snap, const ReloadScript& script);
 
-        // the pouch zone this frame, live when canGrab, grab() on a take; the anchor it's measured from
-        RE::NiNode* updatePouchSphere(bool canGrab, const std::function<bool()>& grab);
+        // the pouch zone this frame, live when asked for and the hand is free, grab() on a take; the anchor it's measured from
+        RE::NiNode* updatePouchSphere(bool isLive, const std::function<bool()>& grab);
+
+        // whether the offhand is at a pouch something can be taken from
+        [[nodiscard]] bool isOffhandAtPouch() const;
 
         // whether a game menu (the Pip-Boy too) has the buttons
         [[nodiscard]] static bool isMenuOpen();
@@ -87,6 +104,9 @@ namespace vreload
 
         // the world point of the open end of the first vanilla magazine shape at or under the object (MagazineTable.h)
         static std::optional<RE::NiPoint3> findMagazineEnd(const RE::NiAVObject* object, const RE::NiAVObject*& shape);
+
+        // the same for a magazine no table knows (a modded gun's), measured from its mesh; the node is then the one that holds it
+        std::optional<RE::NiPoint3> measureMagazineEnd(RE::NiNode* weapon, RE::NiAVObject*& node, const RE::NiAVObject*& shape);
 
         // the weapon's key for a mag well set by hand: its form ID and grip mesh
         [[nodiscard]] static std::string weaponKey(const AmmoSnapshot& snap, RE::NiNode* weapon);
@@ -111,6 +131,10 @@ namespace vreload
 
         State _state = State::Seated;
         State _stateBeforeGrab = State::Seated;
+        // with a magazine in hand: the old one is still in the gun, to be knocked out by it or by the release
+        bool _oldMagIn = false;
+        HandSlap _flick{ 8.0f, 0.4f };
+        std::chrono::steady_clock::time_point _flickFrame;
         std::uint32_t _weaponFormId = 0;
         std::chrono::steady_clock::time_point _seatedAt;
 
@@ -143,6 +167,7 @@ namespace vreload
         void updateBoltCycle(const AmmoSnapshot& snap, bool boltCharged);
         // a single-action revolver's hammer, cocked by hand after each shot
         HammerCock _hammer;
+        std::uint32_t _hammerRounds = 0; // the rounds last frame: the last shot drops the hammer too
         // the drawn gun's script when its hammer is cocked by hand (bCockRevolvers); else null
         [[nodiscard]] static const ReloadScript* hammerScript(const ReloadScript* script);
         std::optional<RE::NiPoint3> _pouchWorld;
@@ -171,7 +196,7 @@ namespace vreload
         }
 
         // a revolver's hammer is down, to be cocked (devbench's state)
-        [[nodiscard]] const HammerCock::Status& hammerStatus() const
+        [[nodiscard]] HammerCock::Status hammerStatus() const
         {
             return _hammer.status();
         }
@@ -199,6 +224,11 @@ namespace vreload
             std::optional<std::array<float, 3>> heldWorld; // where the controller holds the magazine in hand
         };
 
+        [[nodiscard]] std::optional<MagazineVisuals::HeldStatus> heldMagazine() const
+        {
+            return _visuals.heldStatus();
+        }
+
         [[nodiscard]] const SlideStatus& slideStatus() const
         {
             return _slideStatus;
@@ -215,6 +245,16 @@ namespace vreload
         RE::NiPoint3 _magEndInWeapon;
         std::uint32_t _measuredFormId = 0;
         std::string _gunMagazineKey;
+        bool _pouchLive = false; // a magazine or round can be taken from the pouch this frame
+
+        // the last magazine measured from its mesh: the node that holds it, its largest shape (none if it has no magazine)
+        // and the open end in that shape's space
+        RE::NiPointer<RE::NiAVObject> _guessNode;
+        RE::NiPointer<RE::NiAVObject> _guessShape;
+        RE::NiPoint3 _guessEnd;
+        bool _guessIsWhole = false; // everything under the node is the magazine
+        bool _guessSettled = false; // measured again once the gun was drawn for a while
+        std::chrono::steady_clock::time_point _guessAt{};
 
         RE::NiPointer<RE::NiNode> _pouchAnchor;
         RE::NiPointer<RE::NiNode> _magWellAnchor;

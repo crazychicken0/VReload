@@ -22,6 +22,13 @@ namespace
     constexpr float COCKING_SECONDS = 0.12f;
 
     // how far the stick is pushed the binding's way; 0 when it's pushed more to the side, which turns the player
+    // whether the stick is pushed another way than the binding's
+    bool isStickElsewhere(const input::InputBinding& binding, const float along)
+    {
+        const auto stick = input::controllers().getAxisValue(binding.hand, binding.axis);
+        return along <= 0.0f && (std::max)(std::abs(stick.x), std::abs(stick.y)) > STICK_TAKEN;
+    }
+
     float stickAlong(const input::InputBinding& binding)
     {
         const auto stick = input::controllers().getAxisValue(binding.hand, binding.axis);
@@ -78,7 +85,7 @@ namespace vreload
         hideCopy();
     }
 
-    void HammerCock::onFrameUpdate(const ReloadScript& script, const bool canCock)
+    void HammerCock::onFrameUpdate(const ReloadScript& script)
     {
         showHammer(script);
         // a trigger held through the cocking would fire at once
@@ -89,9 +96,15 @@ namespace vreload
         const auto& binding = g_config.cockHammerBinding;
         const bool isStick = binding.type == input::ActivationType::AxisDirection;
         const float along = isStick ? stickAlong(binding) : 0.0f;
-        // hidden from the game only while it is pulled (until let go, once cocked), so the player can still turn
-        suppressInput(isStick ? (_suppressed || (_down && canCock)) && along > STICK_TAKEN : _down && canCock);
-        if (!_down || !canCock) {
+        // hidden from the game the whole time the hammer is down, before it's pulled (the game reads the stick on its own
+        // thread: hidden only once it's seen pulled, a quick pull already made the player crouch), and until let go once
+        // cocked; pushed another way it's the game's, so the player can still turn
+        if (isStick) {
+            suppressInput(_down ? !isStickElsewhere(binding, along) : _suppressed && along > STICK_TAKEN);
+        } else {
+            suppressInput(_down);
+        }
+        if (!_down) {
             return;
         }
 
@@ -138,15 +151,13 @@ namespace vreload
     std::optional<HammerCock::Spur> HammerCock::findSpur(const ReloadScript& script)
     {
         const auto part = script.parts.find(script.hammer);
-        // the reload starts by pulling the hammer: its path there, the other way round, is from down to cocked
-        const auto step = std::ranges::find(script.steps, script.hammer, &ReloadScript::Step::driver);
-        if (part == script.parts.end() || step == script.steps.end()) {
+        if (part == script.parts.end() || script.hammerDown <= script.hammerCocked) {
             return std::nullopt;
         }
         const auto at = [&](const float t) {
             return common::MatrixUtils::localToWorldPoint(part->second.at(t).pose, part->second.point);
         };
-        return Spur{ .down = at(step->t1), .cocked = at(step->t0) };
+        return Spur{ .down = at(script.hammerDown), .cocked = at(script.hammerCocked) };
     }
 
     bool HammerCock::isFanned(const Spur& spur)
@@ -190,8 +201,8 @@ namespace vreload
         auto* weapon = game::getWeaponNode();
         auto* parent = MagazineVisuals::copiesParent();
         const auto part = script.parts.find(script.hammer);
-        const auto step = std::ranges::find(script.steps, script.hammer, &ReloadScript::Step::driver);
-        auto* original = weapon && parent && back < 1.0f && part != script.parts.end() && step != script.steps.end() ? RE::NiNodeUtils::FindNode(weapon, script.hammer) : nullptr;
+        auto* original =
+            weapon && parent && back < 1.0f && part != script.parts.end() && script.hammerDown > script.hammerCocked ? RE::NiNodeUtils::FindNode(weapon, script.hammer) : nullptr;
         if (!original || (_original && _original.get() != original)) {
             hideCopy();
         }
@@ -206,8 +217,7 @@ namespace vreload
             return;
         }
         RE::NiNodeUtils::SetVisible(original, false);
-        // the recording pulls the hammer from cocked (t0) to where the cylinder opens (t1), as far as a shot drops it
-        const auto pose = part->second.at(step->t1 + (step->t0 - step->t1) * back).pose;
+        const auto pose = part->second.at(script.hammerDown + (script.hammerCocked - script.hammerDown) * back).pose;
         MagazineVisuals::place(_copy.get(), parent, common::MatrixUtils::localToWorldTransform(weapon->world, pose));
     }
 

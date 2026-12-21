@@ -57,6 +57,10 @@ namespace
             step.opens = s.value("opens", false);
             step.slap = s.value("slap", false);
             step.springs = s.value("springs", false);
+            step.cycles = s.value("cycles", false);
+            step.gunHand = s.value("gunHand", false);
+            step.each = s.value("each", false);
+            step.round = s.value("round", "");
             if (s.contains("degrees") && s.contains("pivot") && s.contains("axis")) {
                 step.degrees = s.at("degrees").get<float>();
                 const auto& pv = s.at("pivot");
@@ -87,8 +91,18 @@ namespace
             }
             script.parts.emplace(name, std::move(part));
         }
+        script.magazineReload = json.value("magazineReload", false);
         script.hammer = json.value("hammer", "");
         script.hammerSound = json.value("hammerSound", "");
+        if (json.contains("hammerTimes")) {
+            script.hammerCocked = json.at("hammerTimes").at(0).get<float>();
+            script.hammerDown = json.at("hammerTimes").at(1).get<float>();
+        } else if (const auto pull = std::ranges::find(script.steps, script.hammer, &vreload::ReloadScript::Step::driver); pull != script.steps.end()) {
+            // a reload that starts by pulling the hammer: from cocked to as far as a shot drops it
+            script.hammerCocked = pull->t0;
+            script.hammerDown = pull->t1;
+        }
+        script.magFlick = json.value("magFlick", false);
         if (json.contains("crank")) {
             const auto& c = json.at("crank");
             const auto point = [&](const char* key) {
@@ -118,6 +132,14 @@ namespace
             if (holds.contains("crank")) {
                 const auto& c = holds.at("crank");
                 script.crankHold = vreload::ReloadScript::CrankHold{ .wristFromGrip = vec(c.at("wristFromGrip")), .wristRotation = rows(c.at("wristRotation")) };
+            }
+            if (holds.contains("ammo")) {
+                const auto& pose = holds.at("ammo").at("inWrist");
+                RE::NiTransform inWrist;
+                inWrist.translate = vec(pose.at("translate"));
+                inWrist.rotate = rows(pose.at("rotate"));
+                inWrist.scale = 1.0f;
+                script.ammoInWrist = inWrist;
             }
             if (holds.contains("magazine")) {
                 const auto& m = holds.at("magazine");

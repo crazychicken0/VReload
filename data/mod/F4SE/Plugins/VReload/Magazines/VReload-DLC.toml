@@ -1,0 +1,11 @@
+# The DLCs' magazines: their open ends, measured with tools/magazines/measure.py from the DLCs' first-person meshes.
+# They do nothing without the DLC.
+
+[Magazines]
+# Far Harbor: the Radium Rifle
+GammaRifleMagShort = [-0.20, -0.92, -9.35]
+GammaRifleMagazineExtended = [-0.27, -0.13, -17.07]
+# Nuka-World: the Handmade Rifle
+Mag10 = [-2.95, -1.83, -1.77]
+Mag30 = [-3.01, 1.90, -6.76]
+Mag75 = [-3.04, -5.07, -4.83]

@@ -2,6 +2,7 @@
 
 #include "AmmoProbe.h"
 #include "HandSlap.h"
+#include "LeverPush.h"
 #include "MagazineVisuals.h"
 #include "ReloadScripts.h"
 
@@ -27,6 +28,10 @@ namespace vreload
      *   pulled back first, which frees it.
      *
      * The part to take glows, and once it's held an arrow shows the way it goes (ReloadHints, bShowHints).
+     *
+     * - Rounds put in one at a time (an insert's each, bLoadEachRound: the double barrel, the lever action) count as they
+     *   go in, and the gun can be closed with any number in. A gun loaded with nothing to open first (a loading gate)
+     *   takes a round from the pouch at any time, and fires meanwhile if it had rounds left.
      *
      * Steps after the insert are skipped when the gun had rounds left (a round is still in the chamber). Game thread
      * only.
@@ -66,7 +71,7 @@ namespace vreload
         [[nodiscard]] bool wantsAmmoFromPouch() const;
 
         // the offhand took ammo from the pouch (ManualReload's pouch zone)
-        bool takeAmmoFromPouch(const AmmoSnapshot& snap);
+        bool takeAmmoFromPouch(const AmmoSnapshot& snap, const ReloadScript& script);
 
         [[nodiscard]] bool isRunning() const
         {
@@ -77,6 +82,30 @@ namespace vreload
         [[nodiscard]] bool isCycling() const
         {
             return _running && _cycling;
+        }
+
+        // the gun mustn't fire: a bolt to be worked, or a gun open or not yet chambered while its rounds go in one by one
+        [[nodiscard]] bool holdsTrigger() const
+        {
+            return _running && (_cycling || (_each && !_canFire));
+        }
+
+        // rounds go in one by one with one still in the chamber: a shot ends the reload
+        [[nodiscard]] bool canFire() const
+        {
+            return _running && _canFire;
+        }
+
+        // its rounds go in one at a time with nothing to open first
+        [[nodiscard]] static bool hasLoadingGate(const ReloadScript& script);
+
+        // a round can be taken from the pouch with no reload started: a gun with a loading gate, not full
+        [[nodiscard]] static bool takesRoundAnytime(const AmmoSnapshot& snap, const ReloadScript& script);
+
+        // the step now is worked by the gun hand (a lever action's lever): the offhand is free to hold the gun
+        [[nodiscard]] bool usesGunHand() const
+        {
+            return _running && _gunHandStep;
         }
 
         // what the reload is doing, copied each frame for devbench (a test steers the hand by it)
@@ -92,6 +121,12 @@ namespace vreload
             bool ammoInHand = false;
             bool wantsPouch = false;
             bool closes = false;
+            // the gun hand works it: pushed toward the offhand to open, pulled back to close, with the offhand on the gun
+            bool gunHand = false;
+            bool steadied = false;
+            // rounds go in one at a time, and whether the gun can fire meanwhile
+            bool eachRound = false;
+            bool canFire = false;
             // the bolt worked after a shot, not a reload
             bool cycling = false;
             // a slide pulled back: the hand lets it go now
@@ -121,7 +156,14 @@ namespace vreload
         bool startAt(const AmmoSnapshot& snap, const ReloadScript& script, std::size_t firstStep, bool cycling = false);
         // the script's first WeaponBolt move after its last insert: the charge after a magazine
         [[nodiscard]] static std::optional<std::size_t> chamberingStep(const ReloadScript& script);
-        void throwOutRounds();
+        // throws the rounds out of the opened parts, all but the ones not fired yet
+        void throwOutRounds(std::size_t live = 0);
+        // rounds one at a time: the gun hand's lever, a flick or the hand on the barrels ends the loading early
+        void updateMoveOn(const AmmoSnapshot& snap, const ReloadScript& script, const RE::NiNode* weapon, float turnSpeed);
+        void nextStep(const AmmoSnapshot& snap, const ReloadScript& script, bool keepHold);
+        // how far the lever has come, 0 to 1; none while the offhand isn't holding the gun still
+        std::optional<float> followLever(const RE::NiNode* weapon, bool closing);
+        [[nodiscard]] static const ReloadScript::Step* eachStep(const ReloadScript& script);
 
         struct Shown
         {
@@ -137,6 +179,11 @@ namespace vreload
         [[nodiscard]] bool isLockedBack(const ReloadScript& script) const;
         [[nodiscard]] bool playsByItself(const ReloadScript& script) const;
         void updateMove(const ReloadScript& script, const ReloadScript::Step& step, const RE::NiNode* weapon);
+        void updateLever(const ReloadScript::Step& step, const RE::NiNode* weapon);
+        // the step changed: who works it, and so whether the offhand's grip is the reload's
+        void updateGunHandStep(const ReloadScript& script);
+        // whether the offhand holds the gun, ahead of the gun hand
+        [[nodiscard]] static bool isSteadied(const RE::NiNode* weapon, bool already);
         void updateInsert(const ReloadScript::Step& step, const RE::NiNode* weapon, const ReloadScript& script);
         // the step's sounds it has reached (progress), each once; started: the part has begun to move
         void playSounds(const ReloadScript::Step& step, float progress, bool started);
@@ -153,10 +200,15 @@ namespace vreload
         bool _gripWasDown = false;
         bool _ammoInHand = false;
         bool _ammoEngaged = false;
+        // the palm as the ammo came to its port: from there a push takes it in
+        RE::NiPoint3 _engagedAt;
         bool _startedWithRounds = false;
         bool _inserted = false;
         bool _ammoOut = false;
         bool _waitingOnInsert = false;
+        // rounds one at a time (eachStep), and one still in the chamber of a closed gun
+        bool _each = false;
+        bool _canFire = false;
         // a bolt cycled after a shot: only the WeaponBolt moves, the gun's rounds kept
         bool _cycling = false;
         std::chrono::steady_clock::time_point _stepStart;
@@ -165,6 +217,11 @@ namespace vreload
         std::map<std::string, Shown> _shown;
         // the open hand closing a latch (a step's slap)
         HandSlap _slap{ 8.0f, 0.2f };
+        LeverPush _lever;
+        // the step, or the one after the rounds going in, is the gun hand's: the offhand's grip is the gun's
+        bool _gunHandStep = false;
+        bool _steadied = false;
+        std::chrono::steady_clock::time_point _steadiedAt;
         bool _flicked = false;
         // the slide's copy is shown locked back (showBoltLockedBack)
         bool _boltLockedBack = false;

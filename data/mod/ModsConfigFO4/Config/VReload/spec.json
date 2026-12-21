@@ -187,6 +187,22 @@
         {
           "type": "switcher",
           "valueType": "bool",
+          "text": "Flick out the Handmade Rifle's magazine",
+          "help": "With the old magazine still in, take a fresh one from the pouch and flick it forward into the old one to knock it out. The magazine release still works.",
+          "default": true,
+          "storage": { "path": ["VReload", "bMagFlick"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Load rounds one at a time",
+          "help": "The Double-Barrel Shotgun and the Lever Action Rifle take one round from the pouch at a time. Off, one trip to the pouch loads them all.",
+          "default": true,
+          "storage": { "path": ["VReload", "bLoadEachRound"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
           "text": "Rack the gun when it ran empty",
           "help": "A gun with a magazine, reloaded from empty, needs its charging handle or slide worked before it fires. Off, it is ready as soon as the magazine is in.",
           "default": true,

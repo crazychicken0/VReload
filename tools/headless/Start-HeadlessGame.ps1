@@ -84,7 +84,8 @@ if ($Stop) {
         }
     }
     # SteamVR, which the game started, closes now so the null driver can be turned off
-    foreach ($name in 'vrmonitor', 'vrcompositor', 'vrdashboard', 'vrwebhelper', 'vrserver') {
+    # (room setup first: left open, it starts SteamVR again)
+    foreach ($name in 'steamvr_room_setup', 'vrmonitor', 'vrcompositor', 'vrdashboard', 'vrwebhelper', 'vrserver') {
         Get-Process $name -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     }
     Start-Sleep -Seconds 3
@@ -109,7 +110,9 @@ $logStart = if (Test-Path $log) { (Get-Item $log).LastWriteTime } else { Get-Dat
 $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam').SteamPath
 $steamvrBin = Join-Path $steam 'steamapps\common\SteamVR\bin\win64'
 if (-not (Get-Process vrserver -ErrorAction SilentlyContinue)) {
-    Start-Process (Join-Path $steamvrBin 'vrstartup.exe')
+    # through Explorer, so it isn't an administrator's when this shell is: Steam can't talk to one that is, and the game
+    # then waits forever
+    Start-Process explorer.exe -ArgumentList (Join-Path $steamvrBin 'vrstartup.exe')
     'Starting SteamVR (null headset)...'
     $ready = (Get-Date).AddSeconds(60)
     while ((Get-Date) -lt $ready -and -not (Get-Process vrcompositor -ErrorAction SilentlyContinue)) {
