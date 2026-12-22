@@ -41,6 +41,9 @@ namespace vreload
         // the gun hand pushes its lever. Eases back to 0
         static void holdGunBack(float distance);
 
+        // whether FRIK holds the gun with both hands now
+        [[nodiscard]] static bool isGunHeldByBoth();
+
         // FRIK's two-handed hold kept off (a part is being worked near the offhand)
         static void blockTwoHandedHold(bool block);
 

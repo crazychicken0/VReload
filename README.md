@@ -14,10 +14,16 @@ and an arrow shows which way it goes.
 The Lever Action Rifle and the Double-Barrel Shotgun load one round at a time, and the lever is worked by the hand on the
 gun while the other holds it. The DLC guns reload by hand too, for those who play with the DLC.
 
-A modded gun's magazine that VReload has no entry for is measured from its mesh, shown in your hand and seated where it
-goes in. Sits wrong in your hand? Line it up with the
-[VReload Magazine Aligner](https://github.com/crazychicken0/VReload-Magazine-Aligner). Other modded guns: see
-[docs/ADDONS.md](docs/ADDONS.md).
+## Modded guns
+
+They need no patch. The first time you press the magazine release on a mod's gun, the game's own reload plays once while
+VReload watches. Every reload after it is by hand, with that gun's own magazine, bolt, pump, cylinder or shells. A modded
+gun that would be held by its stock is moved until its grip lies in your palm.
+
+What VReload learned is in `Documents\My Games\Fallout4VR\VReload`, a folder for each gun. If a reload is wrong, the
+`README.txt` there says how to fix it, by hand or with an AI agent. To make an add-on that others can install, see
+[docs/ADDONS.md](docs/ADDONS.md). A magazine that sits wrong in your hand can be lined up with the
+[VReload Magazine Aligner](https://github.com/crazychicken0/VReload-Magazine-Aligner).
 
 Built on the [FO4 Common Framework](https://github.com/ArthurHub/FO4-CommonFramework).
 
@@ -67,6 +73,8 @@ live.
 | `sHintColor`          | `"green"` | The glow and the arrow: green, blue, amber, red, pink, white or `#RRGGBB` |
 | `bManualBolt`         | `true`  | A bolt action's bolt is worked by hand after every shot             |
 | `bLoadEachRound`      | `true`  | The double barrel and the lever action take one round at a time     |
+| `bLearnReloads`       | `true`  | Learn a modded gun's reload from the game's own, played once        |
+| `bAlignGuns`          | `true`  | Hold modded guns by their grip instead of their stock               |
 | `bMagFlick`           | `true`  | Knock the Handmade Rifle's magazine out with the fresh one          |
 | `bCockRevolvers`      | `true`  | A revolver's hammer is cocked by hand: stick back, or fan it with the other hand |
 | `bRackWhenEmpty`      | `true`  | A gun reloaded from empty has to be racked                          |

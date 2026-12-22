@@ -22,19 +22,10 @@ namespace
     // menus that take the game from the survey, closed as they open
     constexpr std::array<std::string_view, 7> BLOCKING_MENUS{ "ExamineMenu", "ContainerMenu", "BarterMenu", "MessageBoxMenu", "LockpickingMenu", "BookMenu", "TerminalMenu" };
 
-    RE::BGSAction* reloadAction()
+    // a mod's gun can have no capacity in its record (its parts give it)
+    std::uint32_t ammoFor(const RE::TESObjectWEAP* gun)
     {
-        static RE::BGSAction* action = [] {
-            if (auto* handler = RE::TESDataHandler::GetSingleton()) {
-                for (auto* candidate : handler->GetFormArray<RE::BGSAction>()) {
-                    if (candidate && std::string_view(candidate->formEditorID.c_str()) == "ActionReload") {
-                        return candidate;
-                    }
-                }
-            }
-            return static_cast<RE::BGSAction*>(nullptr);
-        }();
-        return action;
+        return (gun->weaponData.ammoCapacity > 0 ? gun->weaponData.ammoCapacity : 60u) * 2u + 10u;
     }
 
     std::string gunName(const RE::TESObjectWEAP* gun)
@@ -89,7 +80,7 @@ namespace vreload
             const auto* ammo = gun->weaponData.ammo;
             game::console::executeCommand(std::format("player.additem {:08X} 1 1", gun->GetFormID()));
             if (ammo) {
-                game::console::executeCommand(std::format("player.additem {:08X} {} 1", ammo->GetFormID(), gun->weaponData.ammoCapacity * 2u + 10u));
+                game::console::executeCommand(std::format("player.additem {:08X} {} 1", ammo->GetFormID(), ammoFor(gun)));
             }
             game::console::executeCommand(std::format("player.equipitem {:08X}", gun->GetFormID()));
             _given = true;
@@ -119,7 +110,7 @@ namespace vreload
                     ++_known;
                     go(Step::Next);
                 } else {
-                    _recorder.begin(gun, _key);
+                    _recorder.begin(gun, _key, snap.ammoCapacity);
                     ReloadSpike::setLoadedAmmo(snap, 0, "hold survey");
                     _refilled = false;
                     go(Step::Empty);
@@ -128,12 +119,10 @@ namespace vreload
             break;
         case Step::Empty:
             if (secondsInStep() > EMPTY_TIME) {
-                auto* action = reloadAction();
-                if (!action) {
+                if (!ReloadRecorder::playGameReload()) {
                     finish("the game's ActionReload wasn't found");
                     return;
                 }
-                game::callPapyrusMethod(static_cast<RE::Actor*>(player), "PlayIdleAction", action, static_cast<RE::TESObjectREFR*>(nullptr));
                 go(Step::Reload);
             }
             break;
@@ -186,8 +175,7 @@ namespace vreload
         _guns.clear();
         if (auto* handler = RE::TESDataHandler::GetSingleton()) {
             for (auto* gun : handler->GetFormArray<RE::TESObjectWEAP>()) {
-                if (gun && gun->IsGunWeapon() && gun->weaponData.ammo && gun->weaponData.ammoCapacity > 0 && !gun->weaponData.flags.any(RE::WEAPON_FLAGS::kNotPlayable) &&
-                    !std::string_view(RE::TESFullName::GetFullName(*gun)).empty() &&
+                if (ReloadRecorder::isReloadable(gun) &&
                     (g_config.recordHoldsPlugin.empty() || _stricmp(g_config.recordHoldsPlugin.c_str(), ReloadRecorder::pluginOf(gun).c_str()) == 0)) {
                     _guns.push_back(gun);
                 }
@@ -250,7 +238,7 @@ namespace vreload
         const auto* gun = _guns[_index];
         game::console::executeCommand(std::format("player.removeitem {:08X} 1 1", gun->GetFormID()));
         if (const auto* ammo = gun->weaponData.ammo) {
-            game::console::executeCommand(std::format("player.removeitem {:08X} {} 1", ammo->GetFormID(), gun->weaponData.ammoCapacity * 2u + 10u));
+            game::console::executeCommand(std::format("player.removeitem {:08X} {} 1", ammo->GetFormID(), ammoFor(gun)));
         }
         _given = false;
     }

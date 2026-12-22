@@ -65,6 +65,8 @@ namespace vreload
 
         // try every gun at the player's own pace, each lent with ammo and taken back (GunTest); the gun it's at, from 1
         bool testAllGuns = false;
+        // the same, with only the guns mods add (not the game's, the DLCs' or the Creation Club's)
+        bool testModdedGuns = false;
         int testGunNumber = 1;
         static inline const input::InputBinding DEFAULT_NEXT_TEST_GUN_BINDING{ .hand = input::Hand::Offhand,
             .type = input::ActivationType::LongPress,
@@ -97,6 +99,13 @@ namespace vreload
         bool ignoreMagazineTable = false;
         // the double barrel and the lever action take their rounds one at a time
         bool loadEachRound = true;
+        // a gun FRIK has no offset for, held by its stock, is moved until its grip lies in the palm (GunPlacement)
+        bool alignGuns = true;
+        // a mod's gun with no reload script gets one from the game's own reload, played once (ReloadLearner)
+        bool learnReloads = true;
+        // the popup about modded guns' reloads was shown (VReload::explainModdedGuns): once, ever
+        bool moddedGunsExplained = false;
+        void saveModdedGunsExplained();
         // a magazine gun reloaded from empty has its charging handle or slide worked before it fires
         bool rackWhenEmpty = true;
 

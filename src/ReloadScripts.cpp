@@ -1,5 +1,10 @@
 #include "ReloadScripts.h"
 
+#include "GunFiles.h"
+#include "ReloadBuilder.h"
+#include "ReloadLearner.h"
+#include "core/config/ConfigBase.h"
+
 #include <nlohmann/json.hpp>
 
 namespace
@@ -147,9 +152,13 @@ namespace
                 hold.slideRest = vec(m.at("slide").at("rest"));
                 hold.slideOut = vec(m.at("slide").at("out"));
                 hold.slideLength = m.at("slide").at("length").get<float>();
-                hold.inWrist.translate = vec(m.at("inWrist").at("translate"));
-                hold.inWrist.rotate = rows(m.at("inWrist").at("rotate"));
-                hold.inWrist.scale = 1.0f;
+                if (m.contains("inWrist")) {
+                    RE::NiTransform inWrist;
+                    inWrist.translate = vec(m.at("inWrist").at("translate"));
+                    inWrist.rotate = rows(m.at("inWrist").at("rotate"));
+                    inWrist.scale = 1.0f;
+                    hold.inWrist = inWrist;
+                }
                 script.magazineHold = hold;
             }
         }
@@ -227,9 +236,55 @@ namespace vreload
         return key;
     }
 
+    std::filesystem::path ReloadScripts::learnedFolder()
+    {
+        return std::filesystem::path(config::myGamesPath()) / "VReload";
+    }
+
+    void ReloadScripts::addLearned(const std::filesystem::path& path)
+    {
+        const auto name = path.parent_path().filename().string();
+        try {
+            const auto read = [&path] {
+                std::ifstream file(path);
+                return nlohmann::json::parse(file);
+            };
+            auto json = read();
+            if (!GunFiles::isCurrent(json, ReloadBuilder::VERSION)) {
+                if (!ReloadLearner::rebuild(path)) {
+                    logger::info("Reload scripts: learned '{}' is from another version of VReload: the gun is learned again", name);
+                    return;
+                }
+                logger::info("Reload scripts: learned '{}' made anew from its recording by this version's rules", name);
+                json = read();
+            }
+            const auto formId = inLoadOrder(json.value("plugin", ""), static_cast<std::uint32_t>(std::stoul(json.value("formId", "0"), nullptr, 16)));
+            if (formId == 0 || _scripts.contains(formId)) {
+                logger::info("Reload scripts: learned '{}' not used: {}", name, formId == 0 ? "its plugin isn't on" : "the gun has a script");
+                return;
+            }
+            if (json.contains("problem")) {
+                logger::info("Reload scripts: '{}' had no reload to learn: {}", name, json.at("problem").get<std::string>());
+                _cantLearn.insert(formId);
+                return;
+            }
+            auto script = parse(json);
+            if (const auto problem = problemWith(script); !problem.empty()) {
+                logger::warn("Reload scripts: learned '{}' skipped: {}", name, problem);
+                return;
+            }
+            script.formId = formId;
+            logger::info("Reload scripts: learned '{}' ({:08X}), {} steps{}", script.gun, formId, script.steps.size(), script.magazineReload ? ", a magazine gun" : "");
+            _scripts.emplace(formId, std::move(script));
+        } catch (const std::exception& e) {
+            logger::warn("Reload scripts: can't read learned '{}': {}", name, e.what());
+        }
+    }
+
     void ReloadScripts::load()
     {
         _scripts.clear();
+        _cantLearn.clear();
         const std::filesystem::path folder = std::filesystem::path("Data") / "F4SE" / "Plugins" / "VReload" / "Reloads";
         // VReload's own first, then the add-ons' (they name their plugin), in path order: a later one wins a gun two give
         std::vector<std::filesystem::path> files;
@@ -286,6 +341,14 @@ namespace vreload
             }
         }
         logger::info("Reload scripts: {} loaded from '{}'", _scripts.size(), folder.string());
+        std::error_code learnedError;
+        for (auto entry = std::filesystem::directory_iterator(learnedFolder(), learnedError); !learnedError && entry != std::filesystem::directory_iterator();
+            entry.increment(learnedError)) {
+            std::error_code existsError;
+            if (const auto reload = entry->path() / GunFiles::RELOAD; std::filesystem::exists(reload, existsError)) {
+                addLearned(reload);
+            }
+        }
     }
 
     const ReloadScript* ReloadScripts::find(const std::uint32_t formId)

@@ -102,10 +102,11 @@ namespace vreload
         // a round can be taken from the pouch with no reload started: a gun with a loading gate, not full
         [[nodiscard]] static bool takesRoundAnytime(const AmmoSnapshot& snap, const ReloadScript& script);
 
-        // the step now is worked by the gun hand (a lever action's lever): the offhand is free to hold the gun
+        // the step now is worked by the gun hand (a lever action's lever), or by the hand that holds the gun (a pump): the
+        // offhand is free to hold the gun
         [[nodiscard]] bool usesGunHand() const
         {
-            return _running && _gunHandStep;
+            return _running && (_gunHandStep || _gunHeld);
         }
 
         // what the reload is doing, copied each frame for devbench (a test steers the hand by it)
@@ -161,6 +162,10 @@ namespace vreload
         // rounds one at a time: the gun hand's lever, a flick or the hand on the barrels ends the loading early
         void updateMoveOn(const AmmoSnapshot& snap, const ReloadScript& script, const RE::NiNode* weapon, float turnSpeed);
         void nextStep(const AmmoSnapshot& snap, const ReloadScript& script, bool keepHold);
+        // the step that follows one, as this reload goes: only the bolt's while it is cycled after a shot
+        [[nodiscard]] std::size_t stepAfter(const ReloadScript& script, std::size_t step) const;
+        // a bolt to be cycled that the offhand holds as the gun fires (a pump, the gun held by it): taken with no new squeeze
+        void takeHeldPart(const ReloadScript& script);
         // how far the lever has come, 0 to 1; none while the offhand isn't holding the gun still
         std::optional<float> followLever(const RE::NiNode* weapon, bool closing);
         [[nodiscard]] static const ReloadScript::Step* eachStep(const ReloadScript& script);
@@ -221,10 +226,14 @@ namespace vreload
         // the step, or the one after the rounds going in, is the gun hand's: the offhand's grip is the gun's
         bool _gunHandStep = false;
         bool _steadied = false;
+        // the part in the hand is what the gun is held by: FRIK's two-handed hold goes on while it's worked
+        bool _gunHeld = false;
+        std::chrono::steady_clock::time_point _heldFrom;
         std::chrono::steady_clock::time_point _steadiedAt;
         bool _flicked = false;
         // the slide's copy is shown locked back (showBoltLockedBack)
         bool _boltLockedBack = false;
+        std::string _lockedBolt; // the part shown locked back
         // the first step of a charge after a magazine (startChambering): worked by hand, never by a flick
         std::optional<std::size_t> _chamberStep;
         // the palm from the part when it was taken (or its next step began): the part goes by how far the hand moves

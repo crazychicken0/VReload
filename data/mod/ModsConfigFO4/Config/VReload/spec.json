@@ -95,6 +95,14 @@
           "storage": { "path": ["VReload", "bTestAllGuns"] }
         },
         {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Test modded guns",
+          "help": "The same as Test every gun, with only the guns your mods add: not the game's, the DLCs' or the Creation Club's.",
+          "default": false,
+          "storage": { "path": ["VReload", "bTestModdedGuns"] }
+        },
+        {
           "type": "slider",
           "valueType": "int",
           "text": "Test gun number",
@@ -199,6 +207,22 @@
           "help": "The Double-Barrel Shotgun and the Lever Action Rifle take one round from the pouch at a time. Off, one trip to the pouch loads them all.",
           "default": true,
           "storage": { "path": ["VReload", "bLoadEachRound"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Learn modded guns' reloads",
+          "help": "The first time you press the magazine release on a mod's gun VReload doesn't know, the game's own reload plays once while VReload watches. Every reload after it is by hand.",
+          "default": true,
+          "storage": { "path": ["VReload", "bLearnReloads"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Hold modded guns by their grip",
+          "help": "A gun FRIK has no position for is moved until its grip lies in your palm, instead of being held by its stock. A gun FRIK knows, or one you adjusted in FRIK, is left alone.",
+          "default": true,
+          "storage": { "path": ["VReload", "bAlignGuns"] }
         },
         {
           "type": "switcher",

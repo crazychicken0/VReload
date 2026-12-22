@@ -75,6 +75,15 @@ bMagFlick = true
 # at any time, and either can be closed and fired before it's full. Off, one trip to the pouch loads them all.
 bLoadEachRound = true
 
+# Learn modded guns' reloads: the first time you press the magazine release on a mod's gun VReload doesn't know, the game's
+# own reload plays once while VReload watches, and every reload after it is by hand, with that gun's own moving parts. What
+# it learns is kept in Documents\My Games\Fallout4VR\VReload, a folder for each gun; README.txt there says how to fix one.
+bLearnReloads = true
+
+# Hold modded guns by their grip: a gun FRIK has no position for, which many mods' guns are held by the stock without, is
+# moved until its grip lies in your palm. A gun FRIK knows, or one you adjusted in FRIK, is left alone.
+bAlignGuns = true
+
 # A gun with a magazine, reloaded from empty: work its charging handle or slide before it fires. Off, it is ready as soon
 # as the magazine is in.
 bRackWhenEmpty = true
@@ -90,6 +99,8 @@ sRecordHoldsPlugin = ""
 # offhand's thumbstick in) takes both back and gives you the next. A gun you already own is used as it is, your ammo
 # goes back to the count it had, and your own weapon comes back at the end. The game can't be saved until it ends.
 bTestAllGuns = false
+# The same with only the guns mods add: not the game's, the DLCs' or the Creation Club's.
+bTestModdedGuns = false
 # The gun it's at: turned off and on again, the test goes on from there. Set it to jump to a gun.
 iTestGunNumber = 1
 kNextTestGunBinding = { hand = "offhand", type = "longpress", button = "thumbstick" }
@@ -107,6 +118,8 @@ kMagReleaseBinding = { hand = "primary", type = "press", button = "grip" }
 bRockReloadButton = true
 # Internal: the options picked in the installer, once they are applied. Installing with other options applies those.
 sInstallerChoices = ""
+# Internal: the popup that explains modded guns' reloads was shown. Set it to false to see it again.
+bModdedGunsExplained = false
 # Set the mag well by hand: hold a magazine where it goes in on the gun drawn and press this. Saved for that
 # gun (and its grip) under [VReload_MagWells], and the magazine goes in.
 kMagWellSetBinding = { hand = "offhand", type = "press", button = "thumbstick" }
@@ -206,4 +219,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 19
+iVersion = 22

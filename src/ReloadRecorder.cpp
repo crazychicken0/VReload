@@ -2,6 +2,7 @@
 
 #include "core/common/MatrixUtils.h"
 #include "core/config/ConfigBase.h"
+#include "core/game/GameUtils.h"
 #include "core/game/PlayerNodes.h"
 
 namespace
@@ -113,6 +114,21 @@ namespace
         return out;
     }
 
+    RE::BGSAction* reloadAction()
+    {
+        static RE::BGSAction* action = [] {
+            if (auto* handler = RE::TESDataHandler::GetSingleton()) {
+                for (auto* candidate : handler->GetFormArray<RE::BGSAction>()) {
+                    if (candidate && std::string_view(candidate->formEditorID.c_str()) == "ActionReload") {
+                        return candidate;
+                    }
+                }
+            }
+            return static_cast<RE::BGSAction*>(nullptr);
+        }();
+        return action;
+    }
+
     constexpr std::array<std::string_view, 8>
         HAND_BONES{ "LArm_Hand", "RArm_Hand", "LArm_Finger11", "LArm_Finger21", "LArm_Finger31", "RArm_Finger11", "RArm_Finger21", "RArm_Finger31" };
 }
@@ -168,21 +184,45 @@ namespace vreload
             return {};
         }
         for (const auto* file : handler->files) {
-            if (file && file->compileIndex == gun->GetFormID() >> 24) {
+            const auto formId = gun->GetFormID();
+            // the light plugins share a place (0xFE), told apart by their own
+            if (file && file->compileIndex == formId >> 24 && (formId >> 24 != 0xFE || file->smallFileCompileIndex == ((formId >> 12) & 0xFFF))) {
                 return file->filename;
             }
         }
         return {};
     }
 
-    void ReloadRecorder::begin(const RE::TESObjectWEAP* gun, const std::string_view magazineKey)
+    bool ReloadRecorder::isGameOwn(const std::string& plugin)
+    {
+        return _stricmp(plugin.c_str(), "Fallout4.esm") == 0 || _stricmp(plugin.c_str(), "Fallout4_VR.esm") == 0 || _strnicmp(plugin.c_str(), "DLC", 3) == 0;
+    }
+
+    bool ReloadRecorder::isReloadable(const RE::TESObjectWEAP* gun)
+    {
+        return gun && gun->IsGunWeapon() && gun->weaponData.ammo && !gun->weaponData.flags.any(RE::WEAPON_FLAGS::kNotPlayable) &&
+               !std::string_view(RE::TESFullName::GetFullName(*gun)).empty() && (gun->weaponData.ammoCapacity > 0 || !isGameOwn(pluginOf(gun)));
+    }
+
+    bool ReloadRecorder::playGameReload()
+    {
+        auto* action = reloadAction();
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!action || !player) {
+            return false;
+        }
+        game::callPapyrusMethod(static_cast<RE::Actor*>(player), "PlayIdleAction", action, static_cast<RE::TESObjectREFR*>(nullptr));
+        return true;
+    }
+
+    void ReloadRecorder::begin(const RE::TESObjectWEAP* gun, const std::string_view magazineKey, const std::uint32_t capacity, const std::filesystem::path& file)
     {
         end("restarted");
         auto* weapon = game::getWeaponNode();
         if (!gun || !weapon) {
             return;
         }
-        const auto path = pathFor(gun);
+        const auto path = file.empty() ? pathFor(gun) : file;
         std::error_code error;
         std::filesystem::create_directories(path.parent_path(), error);
         _path = path;
@@ -193,6 +233,7 @@ namespace vreload
         }
         _start = std::chrono::steady_clock::now();
         _frame = 0;
+        _reloadEnded = false;
         _last.clear();
         {
             std::scoped_lock lock(_eventsMutex);
@@ -206,7 +247,7 @@ namespace vreload
             gun->GetFormID(),
             escape(pluginOf(gun)),
             ammo ? escape(RE::TESFullName::GetFullName(*ammo)) : "",
-            gun->weaponData.ammoCapacity,
+            capacity > 0 ? capacity : gun->weaponData.ammoCapacity,
             escape(magazineKey));
         bool first = true;
         for (const auto& entry : walk(weapon)) {
@@ -238,6 +279,7 @@ namespace vreload
             events.swap(_events);
         }
         if (!events.empty()) {
+            _reloadEnded = _reloadEnded || std::ranges::contains(events, "reloadStateExit");
             line += R"(,"ev":[)";
             for (std::size_t i = 0; i < events.size(); ++i) {
                 line += std::format(R"({}"{}")", i ? "," : "", escape(events[i]));
@@ -270,6 +312,7 @@ namespace vreload
             nodes += std::format(R"({}"{}":{{"t":{},"h":{}}})", nodes.empty() ? "" : ",", escape(entry.name), numbers(local), hidden ? 1 : 0);
         }
         if (!nodes.empty()) {
+            _lastMotion = std::chrono::steady_clock::now();
             line += R"(,"n":{)" + nodes + "}";
         }
         _file << line << "}\n";

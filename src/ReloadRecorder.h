@@ -12,7 +12,8 @@ namespace vreload
      * "reloadComplete"), caught by hooking the player's BSTEventSink<BSAnimationGraphEvent> vtable slot.
      *
      * The file, NDJSON, is <My Games>\Fallout4VR\F4SE\VReload\ReloadAnims\<form id>_<name>.ndjson: a header line with the
-     * gun and its node tree (name, parent), then one line per frame. tools\reload-anims reads them.
+     * gun and its node tree (name, parent), then one line per frame. tools\reload-anims reads them. ReloadLearner's go in
+     * the gun's own folder (GunFiles).
      *
      * Game thread only, but the event hook, which runs on whatever thread sends the event, only appends under a mutex.
      */
@@ -21,7 +22,8 @@ namespace vreload
     public:
         static void installEventHook();
 
-        void begin(const RE::TESObjectWEAP* gun, std::string_view magazineKey);
+        // capacity: the gun's as modded; 0 for its record's. file: where to; pathFor(gun) if empty
+        void begin(const RE::TESObjectWEAP* gun, std::string_view magazineKey, std::uint32_t capacity = 0, const std::filesystem::path& file = {});
         void frame(int ammoCount);
         void end(std::string_view outcome);
 
@@ -29,6 +31,27 @@ namespace vreload
         {
             return _file.is_open();
         }
+
+        // the animation graph has left its reload state since begin()
+        [[nodiscard]] bool reloadEnded() const
+        {
+            return _reloadEnded;
+        }
+
+        // when a part of the gun last moved, or was shown or hidden
+        [[nodiscard]] std::chrono::steady_clock::time_point lastMotion() const
+        {
+            return _lastMotion;
+        }
+
+        // the game's own reload of the drawn gun, as its button plays it; false if the game doesn't have it
+        static bool playGameReload();
+
+        // a plugin of the game itself: the base game, VR's and the DLCs
+        [[nodiscard]] static bool isGameOwn(const std::string& plugin);
+
+        // a gun the player can hold and reload, by its record. A mod's can have no capacity there: its parts give it
+        [[nodiscard]] static bool isReloadable(const RE::TESObjectWEAP* gun);
 
         [[nodiscard]] static std::filesystem::path pathFor(const RE::TESObjectWEAP* gun);
 
@@ -51,6 +74,8 @@ namespace vreload
         std::filesystem::path _path;
         std::chrono::steady_clock::time_point _start;
         int _frame = 0;
+        bool _reloadEnded = false;
+        std::chrono::steady_clock::time_point _lastMotion;
         std::map<std::string, Written> _last;
 
         inline static std::uintptr_t _original = 0;

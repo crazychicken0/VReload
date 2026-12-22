@@ -68,7 +68,13 @@ def addon_place(script):
     return os.path.join("addons", stem, "F4SE", "Plugins", "VReload", "Reloads", stem), f"{script['formId']}_{name}.json"
 
 
-def build(path):
+# with the reload animation's left hand (palm_at): how near the palm a part's grab point passes for the hand to work it
+TOUCH = 6.0
+
+
+def build(path, palm_at=None):
+    """palm_at(t), optional: the reload animation's left palm in the weapon's space at animation time t. With it, a
+    step is the hand's only if the palm touches its part, and a part that leaves the gun is its ammo."""
     header, frames, end = analyze.load(path)
     if not frames or not end or end.get("end") != "refilled":
         return None
@@ -167,26 +173,40 @@ def build(path):
     def index_at(t):
         return min(window, key=lambda i: abs(times[i] - t))
 
-    # the steps: each span between boundaries in which a driver travels, driven by the one that travels farthest
+    def touch(name, ka, kb):
+        """How near the animation's palm comes to the part's grab point in a span (window indexes)."""
+        h = drivers[name]["handles"]
+        near = [math.dist(h[k], palm) for k in range(ka, kb + 1) if h[k] and (palm := palm_at(times[window[k]] - start)) is not None]
+        return min(near) if near else math.inf
+
+    def leaves(name, seg):
+        rest = drivers[name]["handles"][0]
+        return max(math.dist(x, rest) for x in seg) > LEAVES
+
+    # the steps: each span between boundaries in which a driver travels, driven by the one that travels farthest (with
+    # the hand: the farthest the palm works, else a part that leaves the gun; the gun's own motions aren't steps)
     steps = []
     for a, b in zip(merged, merged[1:]):
         ia, ib = index_at(a), index_at(b)
+        ka, kb = window.index(ia), window.index(ib)
         best = None
         for name, p in drivers.items():
             h = p["handles"]
-            ka, kb = window.index(ia), window.index(ib)
             seg = [x for x in h[ka:kb + 1] if x]
             if len(seg) < 2:
                 continue
             travel = sum(math.dist(seg[i], seg[i - 1]) for i in range(1, len(seg)))
-            if best is None or travel > best[1]:
-                best = (name, travel, seg)
-        if best is None or best[1] < MOVES or b - a < SHORTEST * 0.5:
+            if travel < MOVES:
+                continue
+            rank = (0 if palm_at is None else (2 if touch(name, ka, kb) < TOUCH else 1 if leaves(name, seg) else 0), travel)
+            if best is None or rank > best[1]:
+                best = (name, rank, seg)
+        if best is None or b - a < SHORTEST * 0.5 or (palm_at is not None and best[1][0] == 0):
             continue
-        name, travel, seg = best
+        name, _, seg = best
         rest = drivers[name]["handles"][0]
         kind = "move"
-        if name in AMMO_PARTS and max(math.dist(x, rest) for x in seg) > LEAVES:
+        if (name in AMMO_PARTS or palm_at is not None) and leaves(name, seg):
             kind = "eject" if math.dist(seg[-1], rest) > math.dist(seg[0], rest) else "insert"
         # a seated magazine shaken while the bolt is pulled (the pipe gun's): the bolt is what the hand works
         if kind == "move" and name in AMMO_PARTS and "WeaponBolt" in drivers:

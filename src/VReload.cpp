@@ -1,5 +1,7 @@
 #include "VReload.h"
 
+#include "GunFiles.h"
+#include "GunPlacement.h"
 #include "HandPlacement.h"
 
 #include "MagazineAddons.h"
@@ -43,6 +45,8 @@ namespace
         std::optional<vreload::MagazineVisuals::HeldStatus> heldMagazine;
         std::map<std::string, RE::NiTransform> leftFingers;
         vreload::GunTest::Status gunTest;
+        vreload::ReloadLearner::Status learner;
+        bool hasScript = false;
         bool frik = false;
         bool handPlaced = false;
         vreload::HammerCock::Status hammer;
@@ -53,6 +57,9 @@ namespace
         std::array<float, 3> pouchWorld{};
         bool hasMagWell = false;
         std::array<float, 3> magWellWorld{};
+        std::optional<RE::NiTransform> gunHandInWeapon;
+        std::optional<RE::NiTransform> triggerInWeapon;
+        vreload::GunPlacement::Status placement;
     };
 
     // a place in devbench's state, as an add-on's hold is written
@@ -64,6 +71,11 @@ namespace
         return { { "position", toArray(place.translate) }, { "rotation", { toArray(place.rotate.entry[0]), toArray(place.rotate.entry[1]), toArray(place.rotate.entry[2]) } } };
     }
 
+    nlohmann::json pointJson(const std::optional<vreload::GripAlign::Point>& point)
+    {
+        return point ? nlohmann::json(*point) : nlohmann::json();
+    }
+
     nlohmann::json heldMagazineJson(const std::optional<vreload::MagazineVisuals::HeldStatus>& held)
     {
         if (!held) {
@@ -72,6 +84,21 @@ namespace
         auto json = placeJson(held->shapeInWrist);
         json["shape"] = held->key;
         return json;
+    }
+
+    // the gun hand's wrist (as drawn) and the gun's trigger in the weapon node's space: how the gun sits in the hand
+    void gripPlaces(std::optional<RE::NiTransform>& hand, std::optional<RE::NiTransform>& trigger)
+    {
+        auto* weapon = game::getWeaponNode();
+        if (!weapon) {
+            return;
+        }
+        if (const auto wrist = game::Skelly::findBoneWorldTransform(RE::VRSettings::IsLeftHandedMode() ? "LArm_Hand" : "RArm_Hand")) {
+            hand = common::MatrixUtils::worldToLocalTransform(weapon->world, *wrist);
+        }
+        if (const auto* node = RE::NiNodeUtils::FindNode(weapon, "WeaponTrigger")) {
+            trigger = common::MatrixUtils::worldToLocalTransform(weapon->world, node->world);
+        }
     }
 
     // the left hand's finger bones in its wrist's space, as FRIK draws them: the pose VReload Magazine Aligner shows
@@ -118,7 +145,11 @@ namespace vreload
             "Heisenberg) and A releases the "
             "magazine; handPlacement: whether FRIK's API places the offhand on a part it "
             "holds (the crank's knob, a magazine on its slide), and whether it does now; gunTest: bTestAllGuns, the gun lent to be tried (number of count) and whether it is in "
-            "hand",
+            "hand; grip: the gun hand's wrist as drawn and the gun's trigger node, in the weapon node's space (how the gun sits in the hand); gunPlacement: the drawn gun as "
+            "measured before VReload moves it, in the weapon's space: whether FRIK has an offset for it (it is left alone), the hand, the trigger's node and its mesh, and shift, "
+            "what a modded gun is moved by (null: it isn't; byGrip: by the back of its grip, into the palm); learner: bLearnReloads, a mod's gun's first reload played by the game "
+            "and made into its script "
+            "(step idle, empty, reload or build; result: how the last one ended), and whether the drawn gun has a script",
             [this](VReloadState& state) {
                 const auto& snap = _ammoProbe.last();
                 state.hasWeapon = snap.hasWeapon;
@@ -137,6 +168,8 @@ namespace vreload
                 state.heldMagazine = _manualReload.heldMagazine();
                 state.leftFingers = leftFingers();
                 state.gunTest = _gunTest.status();
+                state.learner = _learner.status();
+                state.hasScript = ReloadScripts::find(snap.weaponFormId) != nullptr;
                 state.frik = HandPlacement::hasFrik();
                 state.handPlaced = HandPlacement::isPlacing();
                 state.hammer = _manualReload.hammerStatus();
@@ -147,6 +180,8 @@ namespace vreload
                     state.hasPouch = true;
                     state.pouchWorld = { pouch->x, pouch->y, pouch->z };
                 }
+                gripPlaces(state.gunHandInWeapon, state.triggerInWeapon);
+                state.placement = GunPlacement::status();
                 if (const auto well = _manualReload.magWellWorld()) {
                     state.hasMagWell = true;
                     state.magWellWorld = { well->x, well->y, well->z };
@@ -159,6 +194,19 @@ namespace vreload
                 }
                 return { { "pouchWorld", state.hasPouch ? nlohmann::json(state.pouchWorld) : nlohmann::json() },
                     { "magWellWorld", state.hasMagWell ? nlohmann::json(state.magWellWorld) : nlohmann::json() },
+                    { "grip",
+                        { { "gunHandInWeapon", state.gunHandInWeapon ? placeJson(*state.gunHandInWeapon) : nlohmann::json() },
+                            { "triggerInWeapon", state.triggerInWeapon ? placeJson(*state.triggerInWeapon) : nlohmann::json() } } },
+                    { "gunPlacement",
+                        { { "gun", state.placement.gun },
+                            { "measured", state.placement.measured },
+                            { "frikHasOffset", state.placement.hasOffset },
+                            { "hand", pointJson(state.placement.hand) },
+                            { "triggerNode", pointJson(state.placement.triggerNode) },
+                            { "triggerMesh", pointJson(state.placement.triggerMesh) },
+                            { "triggerShape", state.placement.triggerShape },
+                            { "shift", pointJson(state.placement.shift) },
+                            { "byGrip", state.placement.byGrip } } },
                     { "weapon", { { "equipped", state.hasWeapon }, { "name", state.weapon }, { "ammo", state.ammo }, { "loaded", state.loaded }, { "capacity", state.capacity } } },
                     { "reload",
                         { { "gunState", state.gunState },
@@ -220,6 +268,7 @@ namespace vreload
                             { "count", state.gunTest.count },
                             { "gun", state.gunTest.gun },
                             { "ready", state.gunTest.ready } } },
+                    { "learner", { { "step", state.learner.step }, { "gun", state.learner.gun }, { "result", state.learner.result }, { "gunHasScript", state.hasScript } } },
                     { "handPlacement", { { "frik", state.frik }, { "placing", state.handPlaced } } },
                     { "rock", { { "reserved", state.rockReserved }, { "heisenbergGrabOff", state.heisenbergOff }, { "reloadsWithA", state.rockReload } } } };
             });
@@ -234,7 +283,11 @@ namespace vreload
         g_config.applyInstallerChoices(std::filesystem::path("Data") / "F4SE" / "Plugins" / "VReload" / "Installer");
         MagazineAddons::load();
         ReloadScripts::load();
+        if (g_config.learnReloads) {
+            ReloadLearner::writeReadme();
+        }
         HandPlacement::initialize();
+        GunPlacement::initialize();
         RockCompat::initialize();
         logger::info("VReload loaded - logging the equipped weapon's loaded ammo");
     }
@@ -248,9 +301,11 @@ namespace vreload
         _reloadSpike.reset();
         _manualReload.reset();
         _holdSurvey.reset();
+        _learner.reset();
         _gunTest.reset();
         _sessionReady = true;
         _framesSinceLoading = 0;
+        _framesBeforePopup = 0;
         _probeLoggedActive = false;
         logger::info("Session loaded - ammo probe waits for the loading screen to close");
     }
@@ -318,6 +373,20 @@ namespace vreload
         ReloadHints::publish();
     }
 
+    /**
+     * Once ever, some seconds into play with a mod's guns on: how their reloads are learned, and what to do with a wrong one.
+     */
+    void VReload::explainModdedGuns()
+    {
+        if (g_config.moddedGunsExplained || !g_config.manualReload || !g_config.learnReloads || !g_config.scriptedReloads || ++_framesBeforePopup != POPUP_FRAMES) {
+            return;
+        }
+        if (ReloadLearner::hasModdedGuns()) {
+            game::showMessagebox(GunFiles::popup());
+            g_config.saveModdedGunsExplained();
+        }
+    }
+
     void VReload::updateFrame()
     {
         // a test run with no one at the game: the newest save loads from the main menu
@@ -344,9 +413,16 @@ namespace vreload
             ReloadAnimBlock::install();
             ReloadRecorder::installEventHook();
         }
+        explainModdedGuns();
         // the hold survey steps aside the manual reload while it plays the game's reloads, one gun after another
         _holdSurvey.onFrameUpdate(AmmoProbe::read(), _manualReload.gunMagazineKey());
-        const bool manualReload = g_config.manualReload && !_holdSurvey.isRunning();
+        // so does the first reload of a mod's gun, which its script is made of
+        _learner.onFrameUpdate(AmmoProbe::read());
+        if (_learner.takeDone()) {
+            _manualReload.takeUpGun();
+        }
+        const bool gameReloads = _holdSurvey.isRunning() || _learner.isRunning();
+        const bool manualReload = g_config.manualReload && !gameReloads;
         // a gun lent to be tried, with the manual reload on as in play
         if (!_holdSurvey.isRunning()) {
             _gunTest.onFrameUpdate(AmmoProbe::read());
@@ -360,8 +436,11 @@ namespace vreload
         }
         // the spike vetoes every refill the game makes while the manual reload is on; then the manual reload runs on the
         // count the veto left, and the spike takes whatever it set as VReload's own
-        _reloadSpike.onFrameUpdate(AmmoProbe::read(), manualReload, _holdSurvey.isRunning());
+        _reloadSpike.onFrameUpdate(AmmoProbe::read(), manualReload, gameReloads);
         _manualReload.onFrameUpdate(AmmoProbe::read(), _reloadSpike, manualReload);
+        if (_manualReload.takeLearnRequest()) {
+            _learner.start(AmmoProbe::read(), _manualReload.gunMagazineKey());
+        }
         _reloadSpike.syncCount();
     }
 }

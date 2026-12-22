@@ -228,7 +228,8 @@ round (`"ShotgunShellR"`, without a `:n`), which is shown in the hand. With a mo
 the gun opens on the magazine release, throws out only the rounds that were fired, and is closed with any number in, by
 the next move or a flick. As the script's **first** step it is a loading gate (a lever action): a round is taken from the
 pouch at any time with no release, and the gun can be fired meanwhile unless it was empty, when the moves after the load
-(the lever) come first, as soon as the player works them. A gun that holds more than 10 takes a tenth at a time.
+(the lever) come first, as soon as the player works them. Moves of the bolt or pump that open and shut before it, with a load without `each` between them,
+are an empty gun's: one round straight into the chamber, then the gate; with rounds left they are skipped. A gun that holds more than 10 takes a tenth at a time.
 
 A magazine gun keeps its magazine reload, but when it was fired dry, the magazine seated leaves it empty until the
 first `WeaponBolt` move after its script's last insert (the charging handle, the slide, the bolt) is worked.
@@ -335,7 +336,7 @@ far its gun parts are from the recording's (units, plus degrees / 10); `from`/`t
   the handle's grip point. While the offhand holds the crank, FRIK puts the hand there, the knob turning in it.
 - `magazine`: `slide` is the straight line the animation moves the `WeaponMagazine` bone along over its last stretch
   before it seats (up to 12 units): `rest` the bone's seat, `out` the unit direction away from it, `length`, and
-  `offLine` how far the animation strays from the line (a check, not read). `inWrist` is the bone's pose in the
+  `offLine` how far the animation strays from the line (a check, not read). `inWrist` (optional: without it the magazine is held in the palm) is the bone's pose in the
   wrist's space as it seats: how the hand holds the magazine.
 - `ammo` (a step-by-step gun's): `{ "part", "at", "frames", "inWrist": { "translate", "rotate" }, "fromPalm" }`, the
   part its insert step brings (`part`, a fusion cell, a fuel tank) in the wrist's space at animation time `at`, where
@@ -359,6 +360,17 @@ beside them; `--hkx <folder>` reads them elsewhere, `--print` only shows the mat
 `build_reloads.py`, which writes the script without `holds`.
 
 ### Making one for a modded gun
+
+VReload makes one by itself (`bLearnReloads`): the first time the magazine release is pressed on a mod's gun with no script,
+the game's own reload plays once and is recorded, and the script made of it is used from then on. It is kept in
+`Documents\My Games\Fallout4VR\VReload\<name> (<plugin> <form ID>)\`: `reload.json`, the script in the format below, with
+`recording.ndjson`, the recording it was made from, and `steps.txt`, its steps in words. `README.txt`, beside the guns'
+folders, says how to put one right. The script has more keys: `builder`, the version of the rules it was made by (an older
+one is made anew from the recording at the next start); `fixed` (`true`), set when it is changed by hand, so that no version replaces it; and, for a gun with
+nothing to learn, `problem`, which says why. Delete the folder and restart the game to have the gun learned again. An
+add-on's script for the gun wins over it.
+
+A learned script is a good first draft for an add-on: it goes by the motion alone. To make one by hand:
 
 Scripts are made from the gun's own reload animation, not written by hand. You need this repository and Python 3 with
 NumPy. With the mod on in the game:

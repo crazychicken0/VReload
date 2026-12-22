@@ -19,9 +19,14 @@ add_executable(${PROJECT_NAME}_tests
   reload/HintColorTests.cpp
   reload/HandSlapTests.cpp
   reload/LeverPushTests.cpp
+  reload/GripAlignTests.cpp
+  reload/ReloadBuilderTests.cpp
+  reload/GunFilesTests.cpp
   # the plain-std sources under test, as ${SOURCE_DIR}/<area>/<file>.cpp
   ${SOURCE_DIR}/ReloadPath.cpp
   ${SOURCE_DIR}/MagazineSlide.cpp
+  ${SOURCE_DIR}/ReloadBuilder.cpp
+  ${SOURCE_DIR}/GunFiles.cpp
 )
 
 # No link-time optimization, which the framework's test pieces are not compiled for

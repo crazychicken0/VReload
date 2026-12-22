@@ -114,8 +114,9 @@ namespace vreload
             RE::NiPoint3 slideRest;
             RE::NiPoint3 slideOut; // unit direction, away from the seat
             float slideLength = 0.0f;
-            // the magazine part's pose in the wrist's space as the hand pushes it home
-            RE::NiTransform inWrist;
+            // the magazine part's pose in the wrist's space as the hand pushes it home; none on a learned script, whose
+            // recording has the player's hands: held in the palm
+            std::optional<RE::NiTransform> inWrist;
         };
 
         std::optional<MagazineHold> magazineHold;
@@ -132,6 +133,19 @@ namespace vreload
     public:
         static void load();
 
+        // the scripts VReload makes by itself (ReloadLearner), one a gun, in the player's own folder. Any other script for
+        // the gun wins over it; deleting the file has the gun learned again
+        [[nodiscard]] static std::filesystem::path learnedFolder();
+
+        // reads one of those, just made
+        static void addLearned(const std::filesystem::path& path);
+
+        // the gun's reload was recorded and no script could be made of it
+        [[nodiscard]] static bool cantLearn(const std::uint32_t formId)
+        {
+            return _cantLearn.contains(formId);
+        }
+
         [[nodiscard]] static const ReloadScript* find(std::uint32_t formId);
 
         [[nodiscard]] static std::size_t count()
@@ -141,5 +155,6 @@ namespace vreload
 
     private:
         inline static std::map<std::uint32_t, ReloadScript> _scripts;
+        inline static std::set<std::uint32_t> _cantLearn;
     };
 }

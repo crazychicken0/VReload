@@ -154,14 +154,14 @@ namespace vreload
             identity.MakeIdentity();
             return common::MatrixUtils::localToWorldTransform(*shapeInWrist, common::MatrixUtils::worldToLocalTransform(magazine.shapeInMagazine, identity));
         }
-        if (!hold) {
+        if (!hold || !hold->inWrist) {
             return std::nullopt;
         }
         const auto inBone = inMagazineBone(weapon, magazine);
         if (!inBone) {
             return std::nullopt;
         }
-        const auto objectInWrist = common::MatrixUtils::localToWorldTransform(hold->inWrist, *inBone);
+        const auto objectInWrist = common::MatrixUtils::localToWorldTransform(*hold->inWrist, *inBone);
         // the magazine's middle against the palm (between the wrist and the middle finger's knuckle, as the body FRIK draws
         // has them): an animation of another magazine (the SMG's drum against its stick) puts it out of the hand
         const auto wrist = game::Skelly::findBoneWorldTransform("LArm_Hand");

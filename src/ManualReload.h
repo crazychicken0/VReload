@@ -48,6 +48,18 @@ namespace vreload
 
         void reset();
 
+        // the magazine release was pressed on a gun whose reload is to be learned (ReloadLearner): true once
+        [[nodiscard]] bool takeLearnRequest()
+        {
+            return std::exchange(_learnAsked, false);
+        }
+
+        // the game reloaded the gun itself: taken up as a gun just drawn, with the rounds it has
+        void takeUpGun()
+        {
+            _weaponFormId = 0;
+        }
+
         // before a load, while the old world is still there: takes the magazines VReload made out of it
         void onSessionUnloading();
 
@@ -129,6 +141,7 @@ namespace vreload
         // the slide ended, the hand back to the controller, FRIK's two-handed hold allowed again
         void releaseMagazineHand();
 
+        bool _learnAsked = false;
         State _state = State::Seated;
         State _stateBeforeGrab = State::Seated;
         // with a magazine in hand: the old one is still in the gun, to be knocked out by it or by the release

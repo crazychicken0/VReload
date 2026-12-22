@@ -74,11 +74,15 @@ namespace vreload
         magFlick = config[DEFAULT_SECTION]["bMagFlick"].value_or(true);
         ignoreMagazineTable = config["Debug"]["bIgnoreMagazineTable"].value_or(false);
         loadEachRound = config[DEFAULT_SECTION]["bLoadEachRound"].value_or(true);
+        learnReloads = config[DEFAULT_SECTION]["bLearnReloads"].value_or(true);
+        moddedGunsExplained = config[DEFAULT_SECTION]["bModdedGunsExplained"].value_or(false);
+        alignGuns = config[DEFAULT_SECTION]["bAlignGuns"].value_or(true);
         cockHammerBinding = getInputBindingValue(config, DEFAULT_SECTION, "kCockHammerBinding", DEFAULT_COCK_HAMMER_BINDING);
         rackWhenEmpty = config[DEFAULT_SECTION]["bRackWhenEmpty"].value_or(true);
         _installerChoices = config[DEFAULT_SECTION]["sInstallerChoices"].value_or(std::string());
         rockReloadButton = config[DEFAULT_SECTION]["bRockReloadButton"].value_or(true);
         testAllGuns = config[DEFAULT_SECTION]["bTestAllGuns"].value_or(false);
+        testModdedGuns = config[DEFAULT_SECTION]["bTestModdedGuns"].value_or(false);
         testGunNumber = config[DEFAULT_SECTION]["iTestGunNumber"].value_or(1);
         nextTestGunBinding = getInputBindingValue(config, DEFAULT_SECTION, "kNextTestGunBinding", DEFAULT_NEXT_TEST_GUN_BINDING);
         recordHoldsPlugin = config[DEFAULT_SECTION]["sRecordHoldsPlugin"].value_or(std::string());
@@ -211,6 +215,12 @@ namespace vreload
                 r[0].z,
                 r[1].z,
                 r[2].z));
+    }
+
+    void Config::saveModdedGunsExplained()
+    {
+        moddedGunsExplained = true;
+        saveConfigValue(DEFAULT_SECTION, "bModdedGunsExplained", true);
     }
 
     void Config::saveMagWellOverride(const std::string& weaponKey, const RE::NiPoint3& offset)

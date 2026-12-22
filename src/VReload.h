@@ -5,6 +5,7 @@
 #include "GunTest.h"
 #include "HoldSurvey.h"
 #include "ManualReload.h"
+#include "ReloadLearner.h"
 #include "ReloadSpike.h"
 #include "core/ModBase.h"
 #include "core/game/GameMenusHandler.h"
@@ -43,11 +44,16 @@ namespace vreload
         static constexpr std::uint32_t SETTLE_FRAMES = 90;
         bool _probeLoggedActive = false;
 
+        void explainModdedGuns();
+        std::uint32_t _framesBeforePopup = 0;
+        static constexpr std::uint32_t POPUP_FRAMES = 270;
+
         // Phase 0: logs the equipped weapon's loaded ammo
         AmmoProbe _ammoProbe;
         ReloadSpike _reloadSpike;
         ManualReload _manualReload;
         HoldSurvey _holdSurvey;
+        ReloadLearner _learner;
         GunTest _gunTest;
     };
 

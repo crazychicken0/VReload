@@ -124,6 +124,28 @@
         </group>
       </optionalFileGroups>
     </installStep>
+    <installStep name="Loading screens">
+      <optionalFileGroups order="Explicit">
+        <group name="Loading screen tips" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="Add reloading tips (default)">
+              <description>Adds a few tips on reloading to the game's loading screens, with a small plugin (VReload Loading Tips.esp) that changes none of the game's own records. To remove them later, untick the plugin.</description>
+              <files>
+                <file source="fomod\tips\VReload Loading Tips.esp" destination="VReload Loading Tips.esp" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Recommended"/></typeDescriptor>
+            </plugin>
+            <plugin name="Only the game's own tips">
+              <description>No plugin is installed.</description>
+              <conditionFlags>
+                <flag name="LoadingTips">Off</flag>
+              </conditionFlags>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
     <installStep name="Other mods">
       <optionalFileGroups order="Explicit">
         <group name="Magazine release with ROCK" type="SelectExactlyOne">

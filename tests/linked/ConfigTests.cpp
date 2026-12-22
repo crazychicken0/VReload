@@ -20,4 +20,6 @@ TEST_CASE("Config: the shipped config loads with its values")
     CHECK(config.cockRevolvers);
     CHECK(config.cockHammerBinding == vreload::Config::DEFAULT_COCK_HAMMER_BINDING);
     CHECK(config.rackWhenEmpty);
+    CHECK(config.alignGuns);
+    CHECK(config.learnReloads);
 }

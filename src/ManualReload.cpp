@@ -8,6 +8,7 @@
 #include "MagazineTable.h"
 #include "MeshReader.h"
 #include "ReloadAnimBlock.h"
+#include "ReloadLearner.h"
 #include "ReloadScripts.h"
 #include "ReloadSpike.h"
 #include "RockCompat.h"
@@ -365,6 +366,13 @@ namespace vreload
         _magWellWorld =
             magWellAnchor ? std::optional(common::MatrixUtils::localToWorldPoint(magWellAnchor->world, g_config.magWell.zoneFor(game::isInPowerArmor()).translate)) : std::nullopt;
         _gunMagazineKey = _gunMagazine.key;
+
+        // a mod's gun with no script: its reload is learned first, from the game's own
+        if (_releasePressed && _state != State::MagInHand && !_scripted.isRunning() && std::chrono::steady_clock::now() - _seatedAt >= SEAT_EJECT_LOCKOUT &&
+            ReloadLearner::canLearn(snap)) {
+            _learnAsked = true;
+            return;
+        }
 
         // a gun whose reload is worked step by step, as the game's animation does it (a cell, a breech, a cylinder)
         if (const auto* script = scriptFor(snap)) {

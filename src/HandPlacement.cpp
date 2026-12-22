@@ -78,6 +78,11 @@ namespace vreload
         _atController = hold;
     }
 
+    bool HandPlacement::isGunHeldByBoth()
+    {
+        return _frik && FRIKApiV2::inst->isOffHandGrippingWeapon();
+    }
+
     void HandPlacement::blockTwoHandedHold(const bool block)
     {
         if (_frik) {

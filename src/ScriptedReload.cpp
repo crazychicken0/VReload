@@ -17,6 +17,12 @@ namespace
     // how near the part's grab point the palm squeezes grip to take it, and how far from its path it lets go
     constexpr float GRAB_RADIUS = 9.0f;
     constexpr float LOSE_DISTANCE = 30.0f;
+    // a hand already holding the gun by the part (a pump) as it fires: taken this much further along it, as it is long
+    constexpr float HELD_LONGEST = 12.0f;
+    // a part that goes this much of its way along the barrel slides on the gun, as a pump
+    constexpr float ALONG_BARREL = 0.9f;
+    // the gun turns back to the gun hand when another mod's two-handed hold ends: the hand's way counts from after it
+    constexpr std::chrono::milliseconds HELD_SETTLE{ 80 };
     // a step is done this near its path's end
     constexpr float DONE = 0.95f;
     // an insert: the last stretch of its path the ammo slides along, and how near its start the ammo is taken onto it
@@ -160,8 +166,15 @@ namespace vreload
 
     bool ScriptedReload::hasLoadingGate(const ReloadScript& script)
     {
-        const auto* step = eachStep(script);
-        return step && step == script.steps.data();
+        const auto* each = eachStep(script);
+        if (!each) {
+            return false;
+        }
+        // or after an empty gun's bolt was worked, its first round put into the chamber: shut again, it is a gate too
+        const std::span before(script.steps.data(), each);
+        return before.empty() || (isBoltMove(before.back()) && before.back().closes && std::ranges::all_of(before, [](const auto& s) {
+            return s.kind == Kind::Insert || (isBoltMove(s) && !s.opens);
+        }));
     }
 
     bool ScriptedReload::takesRoundAnytime(const AmmoSnapshot& snap, const ReloadScript& script)
@@ -171,7 +184,9 @@ namespace vreload
 
     bool ScriptedReload::start(const AmmoSnapshot& snap, const ReloadScript& script)
     {
-        return startAt(snap, script, 0);
+        // with rounds left, a gun with a loading gate needs only more of them
+        const bool more = snap.ammoCount > 0 && hasLoadingGate(script);
+        return startAt(snap, script, more ? static_cast<std::size_t>(eachStep(script) - script.steps.data()) : 0);
     }
 
     std::optional<std::size_t> ScriptedReload::chamberingStep(const ReloadScript& script)
@@ -209,21 +224,23 @@ namespace vreload
         auto* weapon = game::getWeaponNode();
         auto* parent = MagazineVisuals::copiesParent();
         // a charge that opens the bolt first (the submachine gun's) starts with it forward
-        auto* original = step && script->steps[*step].closes && weapon && parent && script->parts.contains("WeaponBolt") ? findPart(weapon, "WeaponBolt") : nullptr;
-        if (_boltLockedBack && (!original || _shown["WeaponBolt"].original.get() != original)) {
-            auto& shown = _shown["WeaponBolt"];
+        // the WeaponBolt, or on some modded guns the part that does its work
+        const auto name = step ? script->steps[*step].driver : std::string();
+        auto* original = step && script->steps[*step].closes && weapon && parent && script->parts.contains(name) ? findPart(weapon, name) : nullptr;
+        if (_boltLockedBack && (!original || name != _lockedBolt || _shown[_lockedBolt].original.get() != original)) {
+            auto& shown = _shown[_lockedBolt];
             if (shown.original) {
                 RE::NiNodeUtils::SetVisible(shown.original.get(), true);
             }
             MagazineVisuals::detach(shown.copy.get());
-            _shown.erase("WeaponBolt");
+            _shown.erase(_lockedBolt);
             _boltLockedBack = false;
             _status.boltLockedBack = false;
         }
         if (!original) {
             return;
         }
-        auto& shown = _shown["WeaponBolt"];
+        auto& shown = _shown[name];
         if (!shown.original) {
             shown.original.reset(original);
             shown.copy = MagazineVisuals::copy(original, false);
@@ -233,14 +250,13 @@ namespace vreload
         }
         if (!_boltLockedBack) {
             _boltLockedBack = true;
+            _lockedBolt = name;
             _status.boltLockedBack = true;
             logger::info("Scripted reload: '{}' is empty, its slide locked back", script->gun);
         }
         // where the charge takes it from, so it doesn't jump when the magazine seats
         RE::NiNodeUtils::SetVisible(original, false);
-        MagazineVisuals::place(shown.copy.get(),
-            parent,
-            common::MatrixUtils::localToWorldTransform(weapon->world, script->parts.at("WeaponBolt").at(script->steps[*step].t0).pose));
+        MagazineVisuals::place(shown.copy.get(), parent, common::MatrixUtils::localToWorldTransform(weapon->world, script->parts.at(name).at(script->steps[*step].t0).pose));
     }
 
     bool ScriptedReload::hasBoltCycle(const ReloadScript& script)
@@ -299,6 +315,9 @@ namespace vreload
         }
         _lever.reset();
         _steadied = false;
+        if (_cycling) {
+            takeHeldPart(script);
+        }
         updateGunHandStep(script);
         input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
 
@@ -336,6 +355,33 @@ namespace vreload
         return true;
     }
 
+    void ScriptedReload::takeHeldPart(const ReloadScript& script)
+    {
+        const auto& step = script.steps[_step];
+        auto* weapon = game::getWeaponNode();
+        const auto palm = weapon ? offhandInWeapon(weapon) : std::nullopt;
+        if (!palm || !gripDown() || step.gunHand || step.degrees > 0.0f) {
+            return;
+        }
+        // a bolt's handle is lifted aside: only a hand on the handle has it, not one that holds the gun ahead of it, and the
+        // gun is let go by that hand, as it would turn along with it
+        const auto way = toPoint(step.path.at(1.0f)) - toPoint(step.path.at(0.0f));
+        const bool alongBarrel = std::abs(way.y) >= ALONG_BARREL * way.Length();
+        float reach = 0.0f;
+        if (const auto* part = alongBarrel ? findPart(weapon, step.driver) : nullptr) {
+            reach = (std::min)(HELD_LONGEST, part->worldBound.fRadius / (std::max)(weapon->world.scale, 1e-3f));
+        }
+        auto away = *palm - toPoint(step.path.at(0.0f));
+        away.y -= std::clamp(away.y, -reach, reach);
+        if (away.Length() >= GRAB_RADIUS) {
+            return;
+        }
+        _grabbed = true;
+        _gunHeld = alongBarrel && HandPlacement::isGunHeldByBoth();
+        _heldFrom = std::chrono::steady_clock::now() + (_gunHeld ? std::chrono::milliseconds(0) : HELD_SETTLE);
+        logger::info("Scripted reload: the {} is in the hand already{}", step.driver, _gunHeld ? ", the gun held by both" : "");
+    }
+
     void ScriptedReload::onFrameUpdate(const AmmoSnapshot& snap, const ReloadScript& script)
     {
         const auto now = std::chrono::steady_clock::now();
@@ -356,6 +402,11 @@ namespace vreload
             return;
         }
 
+        if (_gunHeld && !_grabbed) {
+            // let go of the pump, and so of the gun: from here on the grip is the reload's
+            _gunHeld = false;
+            updateGunHandStep(script);
+        }
         const auto& step = script.steps[_step];
         const float turnSpeed = gunTurnSpeed(weapon);
         // the charge after a magazine is begun by hand: seating one turns the gun as fast as a flick
@@ -485,7 +536,7 @@ namespace vreload
             } else {
                 ReloadHints::showArrow({ at, at + (toWorld(toPoint(step.path.at(0.0f))) - toWorld(toPoint(step.path.at(1.0f)))) });
             }
-        } else if (step.springs) {
+        } else if (step.springs && !_cycling) {
             ReloadHints::showLabel("Let go", at);
         } else {
             // a crank's next bit of its circle, any other part's whole way
@@ -549,6 +600,9 @@ namespace vreload
             return;
         }
         if (!_grabOffset) {
+            if (down && std::chrono::steady_clock::now() < _heldFrom) {
+                return;
+            }
             // the part goes by how far the hand moves from here: taken a little off its grip, it doesn't jump to the hand
             _grabOffset = *palm - toPoint(step.path.at(_progress));
         }
@@ -644,9 +698,12 @@ namespace vreload
             finish(snap, script, "no round put in");
             return;
         }
-        if (_step + 1 >= script.steps.size() || (full && snap.ammoCount > 0)) {
+        if (snap.ammoCount > 0 && (full || _step + 1 >= script.steps.size())) {
             nextStep(snap, script, false);
             return;
+        }
+        if (_step + 1 >= script.steps.size()) {
+            return; // empty: the first round is waited for
         }
         const auto& next = script.steps[_step + 1];
         if (next.kind != Kind::Move) {
@@ -686,7 +743,7 @@ namespace vreload
             HandPlacement::holdGunBack(0.0f);
             _steadied = false;
         }
-        suppressOffhandGrip(!_gunHandStep);
+        suppressOffhandGrip(!_gunHandStep && !_gunHeld);
     }
 
     void ScriptedReload::updateInsert(const ReloadScript::Step& step, const RE::NiNode* weapon, const ReloadScript& script)
@@ -796,6 +853,9 @@ namespace vreload
             return;
         }
         if (step.kind == Kind::Insert) {
+            if (_each) {
+                ReloadSpike::setLoadedAmmo(snap, (std::min)(snap.ammoCount + 1, ReloadSpike::loadableAmmo(snap)), "a round put into the chamber");
+            }
             for (const auto& round : _spent) {
                 RE::NiNodeUtils::SetVisible(round.get(), true);
             }
@@ -807,20 +867,27 @@ namespace vreload
         }
 
         // the hold carries on to the next step of the same part, or from one turn of a crank to the next
-        const bool keepHold = _grabbed && _step + 1 < script.steps.size() && script.steps[_step + 1].kind == Kind::Move &&
-                              (script.steps[_step + 1].driver == step.driver || (step.degrees > 0.0f && script.steps[_step + 1].degrees > 0.0f));
+        const auto next = stepAfter(script, _step);
+        const bool keepHold = _grabbed && next < script.steps.size() && script.steps[next].kind == Kind::Move &&
+                              (script.steps[next].driver == step.driver || (step.degrees > 0.0f && script.steps[next].degrees > 0.0f));
         nextStep(snap, script, keepHold);
+    }
+
+    std::size_t ScriptedReload::stepAfter(const ReloadScript& script, std::size_t step) const
+    {
+        ++step;
+        // a bolt cycled after a shot: the reload's other steps (the magazine, the rounds) aren't part of it
+        while (_cycling && step < script.steps.size() && !isBoltMove(script.steps[step])) {
+            ++step;
+        }
+        return step;
     }
 
     void ScriptedReload::nextStep(const AmmoSnapshot& snap, const ReloadScript& script, const bool keepHold)
     {
         _crankArm.reset();
         _crankWound = 0.0f;
-        ++_step;
-        // a bolt cycled after a shot: the reload's other steps (the magazine, the rounds) aren't part of it
-        while (_cycling && _step < script.steps.size() && !isBoltMove(script.steps[_step])) {
-            ++_step;
-        }
+        _step = stepAfter(script, _step);
         _progress = 0.0f;
         _soundsPlayed = 0;
         _flicked = false;
@@ -839,6 +906,12 @@ namespace vreload
         }) && std::none_of(script.steps.begin(), script.steps.begin() + static_cast<std::ptrdiff_t>(_step), [](const auto& s) {
             return s.driver == "WeaponBolt" || s.cycles;
         });
+        // a round in the chamber and the gun shut: ready to fire, the others go in through the gate at any time
+        const bool ready = _each && _step > 0 && _step + 1 == script.steps.size() && script.steps[_step].each && script.steps[_step - 1].kind == Kind::Move && snap.ammoCount > 0;
+        if (ready) {
+            finish(snap, script, "a round in the chamber, the others at any time");
+            return;
+        }
         if (_step >= script.steps.size() || restOptional) {
             finish(snap, script, restOptional && _step < script.steps.size() ? "a round was left in the chamber" : "every step done");
         }
@@ -873,6 +946,7 @@ namespace vreload
         _status = {};
         _running = false;
         _gunHandStep = false;
+        _gunHeld = false;
         HandPlacement::holdGunBack(0.0f);
         _boltLockedBack = false;
         _ammoInHand = false;
@@ -901,6 +975,7 @@ namespace vreload
         }
         _running = false;
         _gunHandStep = false;
+        _gunHeld = false;
         HandPlacement::holdGunBack(0.0f);
         _cycling = false;
         _each = false;

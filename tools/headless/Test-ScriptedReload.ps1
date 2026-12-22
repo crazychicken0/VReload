@@ -288,7 +288,8 @@ if ($BoltCycle) {
     Invoke-Devbench 'input' @{ action = 'press'; owner = $owner; hand = 'primary'; buttons = @($EjectButton); durationMs = 150 } | Out-Null
     Start-Sleep -Milliseconds 500
 }
-if ($DryMagazine) {
+# a gun without a magazine to change (one that breaks open) is already at its first step
+if ($DryMagazine -and -not (Get-VReloadState).scriptedReload.running) {
     $state = Get-VReloadState
     Write-Host "Magazine reload: $($state.reload.manualReloadState), slide locked back: $($state.scriptedReload.boltLockedBack)"
     $wand = @($state.pouchWorld)
@@ -306,7 +307,9 @@ if ($DryMagazine) {
         }
         $s = (Get-VReloadState).magazineSlide
         $push = Get-Sub $s.seatWorld $s.openWorld
-        $wand = Get-Add $wand @(($push[0] * 1.2), ($push[1] * 1.2), ($push[2] * 1.2))
+        # and further: the slide catches a magazine from a little beyond its open end
+        $far = 1.2 + 9 / [math]::Max(1, [math]::Sqrt($push[0] * $push[0] + $push[1] * $push[1] + $push[2] * $push[2]))
+        $wand = Get-Add $wand @(($push[0] * $far), ($push[1] * $far), ($push[2] * $far))
         Set-LeftHand $wand
     } else {
         for ($try = 0; $try -lt 4 -and -not (Get-VReloadState).scriptedReload.running; $try++) {
@@ -323,6 +326,22 @@ $lastStep = Complete-Steps $TimeoutSeconds
 Start-Sleep -Milliseconds 300
 
 $state = Get-VReloadState
+# a gun loaded a round at a time may end with one in the chamber, the others put in whenever the player likes: a round from the
+# pouch starts it again
+for ($round = 0; $DryMagazine -and $round -lt 12 -and -not $state.scriptedReload.running -and $state.weapon.loaded -gt 0 -and $state.weapon.loaded -lt $state.weapon.capacity; $round++) {
+    $had = $state.weapon.loaded
+    Set-LeftGrip $false
+    Set-LeftHand $state.pouchWorld
+    Set-LeftGrip $true
+    Start-Sleep -Milliseconds 400
+    $started = (Get-VReloadState).scriptedReload.running
+    $topStep = Complete-Steps 40
+    Start-Sleep -Milliseconds 300
+    $state = Get-VReloadState
+    Write-Host "Topping up: started $started, $had -> $($state.weapon.loaded)"
+    if ($state.weapon.loaded -le $had) { break }
+    $lastStep = [math]::Max($lastStep, $topStep)
+}
 Write-Host ("Reload {0}; loaded {1}/{2}" -f ($(if ($state.scriptedReload.running) { 'still running (timed out)' } else { 'ended' })), $state.weapon.loaded, $state.weapon.capacity)
 $passed = -not $state.scriptedReload.running -and $state.weapon.loaded -eq $state.weapon.capacity -and $lastStep -gt 0
 if ($BoltCycle) {

@@ -1,6 +1,9 @@
 #include "GunTest.h"
 
 #include "Config.h"
+#include "GunFiles.h"
+#include "ReloadRecorder.h"
+#include "core/config/ConfigBase.h"
 #include "core/game/Console.h"
 #include "core/game/GameUtils.h"
 #include "core/game/PlayerNodes.h"
@@ -19,15 +22,38 @@ namespace
     // a fusion core is a whole magazine: the gun's capacity counts its charge, not cores
     constexpr std::uint32_t FUSION_CORE = 0x75FE4;
 
+    // drawn this long with the game still running, a gun isn't one that crashes it
+    constexpr float DRAWN_WELL = 5.0f;
+
     // the inventory didn't always take a removal: asked again this many times
     constexpr int RETURN_TRIES = 6;
 
     // playable in the game's data, but not guns anyone holds: artillery, and the bare frame of the pipe guns
     constexpr std::array<std::string_view, 3> NOT_HELD{ "Mortar", "Nuke", "Handmade Gun" };
 
+    // the game's own plugins: the base game, VR's, the DLCs and the Creation Club's
+    bool isOfficial(const std::string& plugin)
+    {
+        return vreload::ReloadRecorder::isGameOwn(plugin) || _strnicmp(plugin.c_str(), "cc", 2) == 0;
+    }
+
     std::string nameOf(const RE::TESObjectWEAP* gun)
     {
         return std::string(RE::TESFullName::GetFullName(*gun));
+    }
+
+    // a line for each gun that crashed the game; the one being drawn starts with DRAWING
+    std::filesystem::path crashFile()
+    {
+        return std::filesystem::path(config::myGamesPath()) / "F4SE" / "VReload" / "GunTestCrashes.txt";
+    }
+
+    constexpr std::string_view DRAWING = "drawing: ";
+
+    // the same gun in any load order
+    std::string keyOf(const RE::TESObjectWEAP* gun)
+    {
+        return vreload::GunFiles::folderName(nameOf(gun), vreload::ReloadRecorder::pluginOf(gun), gun->GetFormID());
     }
 
     // how many the player carries, read on the game thread, where the inventory changes
@@ -68,7 +94,7 @@ namespace vreload
             if (_savingBlocked) {
                 blockSaving(false); // a save loaded during a test
             }
-            if (g_config.testAllGuns && !game::isGameMenuTakingInput()) {
+            if (isAsked() && !game::isGameMenuTakingInput()) {
                 start(snap);
             }
             return;
@@ -81,7 +107,7 @@ namespace vreload
         const bool next = input::controllers().check(g_config.nextTestGunBinding);
         if (_step == Step::WaitEquipped || _step == Step::Try) {
             const auto asked = static_cast<std::size_t>(std::clamp(g_config.testGunNumber, 1, static_cast<int>(_guns.size()))) - 1;
-            if (!g_config.testAllGuns) {
+            if (!isAsked()) {
                 _ending = "turned off";
             } else if (asked != _index) {
                 _index = asked; // set in the config: that gun next
@@ -92,6 +118,9 @@ namespace vreload
                 _ending = "every gun tried";
             } else {
                 if (_step == Step::Try) {
+                    if (_drawingNoted && secondsInStep() > DRAWN_WELL) {
+                        writeCrashed(nullptr);
+                    }
                     return;
                 }
                 if (snap.weaponFormId == _gun->GetFormID() && game::isWeaponDrawn()) {
@@ -108,6 +137,10 @@ namespace vreload
                 }
                 return;
             }
+            if (_ending.empty()) {
+                skipCrashed();
+            }
+            writeCrashed(nullptr);
             saveNumber();
             _returnTries = 1;
             takeBack();
@@ -137,9 +170,11 @@ namespace vreload
 
         // Step::Give
         _gun = _guns[_index];
+        writeCrashed(_gun);
         _gunsBefore = carried(_gun);
         _drawAsked = false;
-        lendAmmo(_gun->weaponData.ammo, _gun->weaponData.ammoCapacity);
+        // a mod's gun can have no capacity in its record (its parts give it)
+        lendAmmo(_gun->weaponData.ammo, _gun->weaponData.ammoCapacity > 0 ? _gun->weaponData.ammoCapacity : 60u);
         if (_gunsBefore == 0) {
             game::console::executeCommand(std::format("player.additem {:08X} 1 1", _gun->GetFormID()));
         }
@@ -159,13 +194,18 @@ namespace vreload
         return { .running = true, .number = _index + 1, .count = _guns.size(), .gun = _gun ? nameOf(_gun) : "", .ready = _step == Step::Try };
     }
 
+    bool GunTest::isAsked()
+    {
+        return g_config.testAllGuns || g_config.testModdedGuns;
+    }
+
     void GunTest::start(const AmmoSnapshot& snap)
     {
         _guns.clear();
+        _modsOnly = !g_config.testAllGuns;
         if (auto* handler = RE::TESDataHandler::GetSingleton()) {
             for (auto* gun : handler->GetFormArray<RE::TESObjectWEAP>()) {
-                if (gun && gun->IsGunWeapon() && gun->weaponData.ammo && gun->weaponData.ammoCapacity > 0 && !gun->weaponData.flags.any(RE::WEAPON_FLAGS::kNotPlayable) &&
-                    !nameOf(gun).empty() && !std::ranges::contains(NOT_HELD, nameOf(gun))) {
+                if (ReloadRecorder::isReloadable(gun) && !std::ranges::contains(NOT_HELD, nameOf(gun)) && !(_modsOnly && isOfficial(ReloadRecorder::pluginOf(gun)))) {
                     _guns.push_back(gun);
                 }
             }
@@ -173,14 +213,73 @@ namespace vreload
         _ending.clear();
         _ownWeapon = snap.weaponFormId;
         if (_guns.empty()) {
-            finish("no guns found");
+            finish(_modsOnly ? "no modded guns found" : "no guns found");
             return;
         }
         _index = static_cast<std::size_t>(std::clamp(g_config.testGunNumber, 1, static_cast<int>(_guns.size()))) - 1;
-        g_config.testGunNumber = static_cast<int>(_index) + 1;
+        readCrashed();
+        skipCrashed();
+        if (!_ending.empty()) {
+            finish(_ending);
+            return;
+        }
+        saveNumber();
         blockSaving(true);
-        logger::info("Gun test: started at gun {} of {}; saving is off until it ends", _index + 1, _guns.size());
+        logger::info("Gun test: started at gun {} of {}{}; saving is off until it ends", _index + 1, _guns.size(), _modsOnly ? " (modded guns only)" : "");
         go(Step::Give);
+    }
+
+    void GunTest::readCrashed()
+    {
+        _crashed.clear();
+        std::ifstream in(crashFile());
+        for (std::string line; std::getline(in, line);) {
+            if (line.starts_with(DRAWING)) {
+                line.erase(0, DRAWING.size());
+                logger::warn("Gun test: the game ended as '{}' was drawn: it is skipped from now on", line);
+            }
+            if (!line.empty() && !std::ranges::contains(_crashed, line)) {
+                _crashed.push_back(line);
+            }
+        }
+        in.close();
+        writeCrashed(nullptr);
+    }
+
+    void GunTest::writeCrashed(const RE::TESObjectWEAP* drawing)
+    {
+        _drawingNoted = drawing != nullptr;
+        const auto path = crashFile();
+        std::error_code error;
+        if (!drawing && _crashed.empty()) {
+            std::filesystem::remove(path, error);
+            return;
+        }
+        std::filesystem::create_directories(path.parent_path(), error);
+        std::ofstream out(path, std::ios::trunc);
+        for (const auto& gun : _crashed) {
+            out << gun << '\n';
+        }
+        if (drawing) {
+            out << DRAWING << keyOf(drawing) << '\n';
+        }
+    }
+
+    void GunTest::skipCrashed()
+    {
+        while (_index < _guns.size() && std::ranges::contains(_crashed, keyOf(_guns[_index]))) {
+            logger::info("Gun test: {} of {}, '{}', skipped: it crashed the game before ('{}' has the list)",
+                _index + 1,
+                _guns.size(),
+                nameOf(_guns[_index]),
+                crashFile().string());
+            game::showNotification(std::format("VReload: '{}' is skipped, it crashed the game before.", nameOf(_guns[_index])));
+            ++_index;
+        }
+        if (_index >= _guns.size()) {
+            _index = 0;
+            _ending = "every gun tried";
+        }
     }
 
     void GunTest::finish(const std::string_view why)
@@ -197,11 +296,16 @@ namespace vreload
             g_config.testAllGuns = false;
             g_config.saveConfigValue(Version::PROJECT.data(), "bTestAllGuns", false);
         }
+        if (g_config.testModdedGuns) {
+            g_config.testModdedGuns = false;
+            g_config.saveConfigValue(Version::PROJECT.data(), "bTestModdedGuns", false);
+        }
     }
 
     void GunTest::reset()
     {
         if (_step != Step::Idle) {
+            writeCrashed(nullptr);
             logger::info("Gun test: stopped by a load at gun {} of {}", _index + 1, _guns.size());
         }
         _step = Step::Idle;
