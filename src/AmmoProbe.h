@@ -30,6 +30,9 @@ namespace vreload
     public:
         static AmmoSnapshot read();
 
+        // the drawn gun's own click when it's fired empty, as modded; null when it has none
+        static const RE::BGSSoundDescriptorForm* dryFireSound();
+
         void onFrameUpdate(float logIntervalSec);
 
         void reset()

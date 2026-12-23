@@ -38,6 +38,23 @@ namespace vreload
         return snap;
     }
 
+    const RE::BGSSoundDescriptorForm* AmmoProbe::dryFireSound()
+    {
+        const auto* player = game::getPlayer();
+        const auto* process = player ? player->currentProcess : nullptr;
+        const auto* middleHigh = process ? process->middleHigh : nullptr;
+        if (!middleHigh || middleHigh->equippedItems.empty()) {
+            return nullptr;
+        }
+        const auto& item = middleHigh->equippedItems[0].item;
+        const auto* weapon = item.object ? item.object->As<RE::TESObjectWEAP>() : nullptr;
+        if (!weapon) {
+            return nullptr;
+        }
+        const auto* instance = static_cast<const RE::TESObjectWEAP::InstanceData*>(item.instanceData.get());
+        return instance ? instance->attackFailSound : weapon->weaponData.attackFailSound;
+    }
+
     void AmmoProbe::onFrameUpdate(const float logIntervalSec)
     {
         const auto now = std::chrono::steady_clock::now();

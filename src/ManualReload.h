@@ -74,6 +74,9 @@ namespace vreload
             return _state;
         }
 
+        // whether A is for what the gun hand points at (a container's loot, a door, a thing to pick up), and not the gun
+        [[nodiscard]] static bool isActivateTargeted();
+
         [[nodiscard]] static const char* stateName(State state);
 
     private:
@@ -106,6 +109,9 @@ namespace vreload
 
         // whether a game menu (the Pip-Boy too) has the buttons
         [[nodiscard]] static bool isMenuOpen();
+
+        // the trigger pulled on an empty gun, which the game doesn't see: its click
+        static void updateDryFire(const AmmoSnapshot& snap, std::string_view state);
 
         // the node the pouch zone is measured from, moved to the player body's off-side hip; null without a skeleton
         RE::NiNode* updatePouchAnchor();

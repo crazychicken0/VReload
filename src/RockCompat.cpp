@@ -234,10 +234,13 @@ namespace vreload
 
     bool RockCompat::usesRockReload()
     {
-        // a release the player put on another button is kept
+        // a release the player put on another button is kept; one put on A is ROCK's too, or every A would release the
+        // magazine, also the one that takes something from a container
         const auto& release = g_config.magReleaseBinding;
+        const bool onA = release.button == vr::k_EButton_A && release.type == input::ActivationType::Press;
+        const bool onGrip = release.button == vr::k_EButton_Grip && g_config.rockReloadButton;
         // beside Heisenberg the two copies of ROCK patch the same code, and A reaches no reload: the grip stays the release
-        return _rock && !_heisenberg && g_config.rockReloadButton && release.button == vr::k_EButton_Grip && release.hand == input::Hand::Primary;
+        return _rock && !_heisenberg && (onA || onGrip) && release.hand == input::Hand::Primary;
     }
 
     std::uint32_t RockCompat::request(const std::size_t slot)

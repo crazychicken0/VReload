@@ -251,7 +251,7 @@
           "type": "switcher",
           "valueType": "bool",
           "text": "Release with A when ROCK is installed",
-          "help": "ROCK reloads with A and can let go of the gun with the grip, so A releases the magazine there. Off, with Heisenberg, or with the release above on another button, the release above is used.",
+          "help": "ROCK reloads with A and can let go of the gun with the grip, so A releases the magazine there. Off, with Heisenberg, or with the release above on another button, the release above is used. A release put on A leaves A to what the hand points at (a container, a door).",
           "default": true,
           "storage": { "path": ["VReload", "bRockReloadButton"] }
         },

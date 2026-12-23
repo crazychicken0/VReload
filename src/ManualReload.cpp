@@ -27,6 +27,16 @@ namespace
     // the owner key of the buttons VReload takes from the game
     constexpr std::string_view SUPPRESS_KEY = "VReload_ManualReload";
 
+    // the click of an empty gun that has none of its own (the laser rifle, the Fat Man, some modded guns)
+    constexpr std::string_view DRY_FIRE_SOUND = "WPNRifleFireDry";
+
+    // the magazine release put on A, the game's button to open and pick up as well
+    bool isReleaseOnActivate()
+    {
+        const auto& release = vreload::g_config.magReleaseBinding;
+        return release.hand == input::Hand::Primary && release.button == vr::k_EButton_A;
+    }
+
     // how long after a seat the magazine release is ignored
     constexpr auto SEAT_EJECT_LOCKOUT = std::chrono::milliseconds(500);
     // how long after a press of A a reload the game asks for is ROCK's, and not the auto-reload of the last shot
@@ -250,7 +260,14 @@ namespace vreload
         // taken every frame, so one asked for earlier isn't seen later
         const bool requested = ReloadAnimBlock::takeReloadRequest();
         if (!RockCompat::usesRockReload()) {
-            return input::controllers().check(g_config.magReleaseBinding);
+            if (!input::controllers().check(g_config.magReleaseBinding)) {
+                return false;
+            }
+            if (isReleaseOnActivate() && isActivateTargeted()) {
+                logger::info("Manual reload: A left to what the hand points at");
+                return false;
+            }
+            return true;
         }
         // ROCK decides what A does (a door, a thing to pick up, a reload) and asks the game for the reload, whose event is
         // dropped; the auto-reload of the last shot sends the same event, with no press of A
@@ -262,7 +279,7 @@ namespace vreload
         }
         // with its bolt still to be worked (or its hammer cocked) after a shot the game refuses to reload the gun: the
         // press itself then
-        if (pressed && (_scripted.isCycling() || _hammer.isDown()) && !isMenuOpen()) {
+        if (pressed && (_scripted.isCycling() || _hammer.isDown()) && !isMenuOpen() && !isActivateTargeted()) {
             logger::info("Manual reload: magazine release by A, the bolt or hammer not worked yet");
             _rockReloadPressedAt = {};
             return true;
@@ -359,7 +376,8 @@ namespace vreload
 
         // the game never sees its reload button, so it never plays its reload; and while the gun is empty it never sees
         // the trigger either, as a pull on an empty gun starts its auto-reload; nor while a bolt action's bolt is open
-        updateSuppression(!RockCompat::usesRockReload(), snap.ammoCount == 0 || _scripted.holdsTrigger() || _hammer.holdsTrigger());
+        const bool releaseIsGames = RockCompat::usesRockReload() || (isReleaseOnActivate() && isActivateTargeted());
+        updateSuppression(!releaseIsGames, snap.ammoCount == 0 || _scripted.holdsTrigger() || _hammer.holdsTrigger());
 
         // the gun's magazine and its well this frame, before anything acts on them
         auto* magWellAnchor = updateMagWellAnchor(snap);
@@ -383,6 +401,7 @@ namespace vreload
         // the charging handle after a magazine seated in a gun fired dry
         if (_scripted.isRunning()) {
             if (const auto* script = ReloadScripts::find(snap.weaponFormId)) {
+                updateDryFire(snap, _scripted.describe());
                 releaseMagazineHand();
                 updatePouchSphere(false, [] {
                     return false;
@@ -409,11 +428,7 @@ namespace vreload
                 input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
             }
         }
-        // a dry fire: the trigger on an empty gun, which the game doesn't see
-        if (snap.ammoCount == 0 && input::controllers().isPressed(input::Hand::Primary, vr::k_EButton_SteamVR_Trigger)) {
-            logger::info("Manual reload: dry fire (state {})", stateName(_state));
-            input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
-        }
+        updateDryFire(snap, stateName(_state));
         // a refill the game still made (another input reloaded): the spike undid it; if it is the reload button we
         // didn't suppress, the log says so
         if (spike.vanillaRefillThisFrame()) {
@@ -582,6 +597,7 @@ namespace vreload
     {
         // a gun charged by its hand crank has no reload to start: the crank is always live
         if (script.crank) {
+            updateDryFire(snap, "crank");
             if (_releasePressed) {
                 input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
             }
@@ -608,10 +624,7 @@ namespace vreload
                 input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
             }
         }
-        if (snap.ammoCount == 0 && input::controllers().isPressed(input::Hand::Primary, vr::k_EButton_SteamVR_Trigger)) {
-            logger::info("Manual reload: dry fire ({})", _scripted.describe());
-            input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
-        }
+        updateDryFire(snap, _scripted.describe());
         // a gun with a loading gate takes a round with no reload started
         const bool anytime = !_scripted.isRunning() && ScriptedReload::takesRoundAnytime(snap, script);
         updatePouchSphere(_scripted.wantsAmmoFromPouch() || anytime, [&] {
@@ -858,6 +871,23 @@ namespace vreload
         ReloadSpike::setLoadedAmmo(snap, fill, "magazine seated");
         input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Success);
         input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Click);
+    }
+
+    bool ManualReload::isActivateTargeted()
+    {
+        const auto* caster = RE::VRViewCaster::GetPrimary();
+        return caster && caster->IsPrimaryCaster() && caster->GetActivatePickRef().get();
+    }
+
+    void ManualReload::updateDryFire(const AmmoSnapshot& snap, const std::string_view state)
+    {
+        if (snap.ammoCount > 0 || !input::controllers().isPressed(input::Hand::Primary, vr::k_EButton_SteamVR_Trigger)) {
+            return;
+        }
+        const auto* own = AmmoProbe::dryFireSound();
+        const bool played = (own && GameSound::play(*own, game::getWeaponNode())) || GameSound::play(DRY_FIRE_SOUND, game::getWeaponNode());
+        logger::info("Manual reload: dry fire ({}), {} click{}", state, own ? "its own" : "the rifles'", played ? "" : " failed to play");
+        input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
     }
 
     bool ManualReload::isMenuOpen()

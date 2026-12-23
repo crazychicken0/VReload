@@ -9,7 +9,8 @@ namespace vreload
      * - While a reload works the offhand, the hand is reserved with ROCK, so its grip isn't taken for a two-handed hold of
      *   the gun (the magazine was lost as it reached the gun). Through ROCK's provider API: majors 1 (ROCK 0.9x) and
      *   2 (ROCK 1.0); without either, nothing is reserved.
-     * - ROCK reloads with A and lets go of the gun with the grip, so there the magazine release is A (usesRockReload).
+     * - ROCK reloads with A and lets go of the gun with the grip, so there the magazine release is A (usesRockReload). A
+     *   picks things up and opens doors too: ROCK decides which, also for a player who put the release on A.
      *
      * Heisenberg carries an older ROCK inside its own DLL, with another API: through it the offhand takes no objects while
      * the reload has it, and one that holds an object takes nothing from the pouch.

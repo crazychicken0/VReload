@@ -43,6 +43,54 @@ namespace
     // the longest frame a fall steps by, so a pause doesn't throw a magazine through the floor
     constexpr float MAX_STEP = 0.1f;
 
+    /**
+     * Keeps the animations of an object and all under it out of a copy: taken off while it's copied, and put back after.
+     *
+     * A modded magazine can have an animation of its own (its rounds moving up), which the game leaves unready and never plays.
+     * Copying it starts it in the gun, and the game ended on its next frame (GitHub issue 1). A copy is posed by VReload and
+     * needs none.
+     */
+    class AnimationsAside
+    {
+    public:
+        explicit AnimationsAside(RE::NiAVObject* object)
+        {
+            take(object);
+        }
+
+        ~AnimationsAside()
+        {
+            for (auto& [object, controllers] : _taken) {
+                object->controllers = std::move(controllers);
+            }
+        }
+
+        AnimationsAside(const AnimationsAside&) = delete;
+        AnimationsAside& operator=(const AnimationsAside&) = delete;
+
+        [[nodiscard]] std::size_t count() const
+        {
+            return _taken.size();
+        }
+
+    private:
+        void take(RE::NiAVObject* object)
+        {
+            if (object->controllers) {
+                _taken.emplace_back(object, std::move(object->controllers));
+            }
+            if (auto* node = object->IsNode()) {
+                for (const auto& child : node->children) {
+                    if (child) {
+                        take(child.get());
+                    }
+                }
+            }
+        }
+
+        std::vector<std::pair<RE::NiAVObject*, RE::NiPointer<RE::NiTimeController>>> _taken;
+    };
+
     // shows every object under this one: the rounds of a magazine, which the game hides while the gun is empty
     void showDescendants(RE::NiAVObject* object)
     {
@@ -375,8 +423,15 @@ namespace vreload
             logger::sampleWarn(30000, "Manual reload: the magazine '{}' is a skinned mesh, which VReload doesn't copy", object->name.c_str());
             return {};
         }
-        RE::NiCloningProcess cloning;
-        auto* clone = static_cast<RE::NiAVObject*>(object->Clone(cloning));
+        RE::NiAVObject* clone = nullptr;
+        {
+            const AnimationsAside aside(object);
+            if (aside.count() > 0) {
+                logger::debug("Manual reload: '{}' is copied without the animation of {} part(s)", object->name.c_str(), aside.count());
+            }
+            RE::NiCloningProcess cloning;
+            clone = static_cast<RE::NiAVObject*>(object->Clone(cloning));
+        }
         if (!clone) {
             return {};
         }

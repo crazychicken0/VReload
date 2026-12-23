@@ -48,6 +48,7 @@ Built on the [FO4 Common Framework](https://github.com/ArthurHub/FO4-CommonFrame
 
 - **[ROCK](https://www.nexusmods.com/fallout4/mods/108881)** (0.91 and 1.0.4 tried): press **A** to release the magazine,
   as ROCK reloads with A and can let go of the gun with the grip. `bRockReloadButton` turns that off.
+  With the release set to A, with or without ROCK, A still opens and picks up what your hand points at.
 - **Heisenberg** (0.8.6 tried): the grip releases the magazine, as without it, also with ROCK installed beside it.
   Heisenberg carries its own copy of ROCK, and ROCK's log then reports that some of its hooks could not be installed.
   While a reload has the offhand, or it reaches into the pouch, Heisenberg doesn't let it pick things up, so the grip that

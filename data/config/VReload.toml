@@ -114,7 +114,8 @@ bAutoLoadLastSave = false
 kMagReleaseBinding = { hand = "primary", type = "press", button = "grip" }
 # With ROCK (Realistic Overengineered Character Kinetics) installed: its reload button, A, releases the magazine, and
 # the grip is left to ROCK, which can let go of the gun with it. Off, or with the release above on another button, the
-# release above is used. Heisenberg carries its own ROCK: with it the release above is used too.
+# release above is used. Heisenberg carries its own ROCK: with it the release above is used too. A release put on A leaves
+# A to what the hand points at (a container, a door).
 bRockReloadButton = true
 # Internal: the options picked in the installer, once they are applied. Installing with other options applies those.
 sInstallerChoices = ""
@@ -219,4 +220,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 22
+iVersion = 23

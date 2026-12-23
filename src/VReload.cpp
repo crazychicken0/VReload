@@ -11,6 +11,7 @@
 #include "ReloadScripts.h"
 #include "RockCompat.h"
 
+#include "AnimGuard.h"
 #include "core/common/MatrixUtils.h"
 #include "core/config/ConfigBase.h"
 #include "core/devbench/DevBench.h"
@@ -53,6 +54,7 @@ namespace
         bool rockReserved = false;
         bool heisenbergOff = false;
         bool rockReload = false;
+        bool pointsAtTarget = false;
         bool hasPouch = false;
         std::array<float, 3> pouchWorld{};
         bool hasMagWell = false;
@@ -125,6 +127,8 @@ namespace vreload
      */
     void VReload::onModLoaded(const F4SE::LoadInterface*)
     {
+        AnimGuard::install();
+
         // an agent picks the mod's tool by this line, so name the features someone would ask about
         devbench::setToolDescription("VReload: manual (physical) reloading for Fallout 4 VR - equipped weapon, loaded ammo, magazine capacity");
 
@@ -143,7 +147,7 @@ namespace vreload
             "hammer to be cocked (the gun hand's stick back, inputHidden: kept from the game, "
             "or the offhand's palm swiped from spurWorld toward cockedWorld); rock: whether the offhand is reserved with ROCK (heisenbergGrabOff: kept from taking objects with "
             "Heisenberg) and A releases the "
-            "magazine; handPlacement: whether FRIK's API places the offhand on a part it "
+            "magazine, and whether the gun hand points at something A would open or pick up (pointsAtTarget); handPlacement: whether FRIK's API places the offhand on a part it "
             "holds (the crank's knob, a magazine on its slide), and whether it does now; gunTest: bTestAllGuns, the gun lent to be tried (number of count) and whether it is in "
             "hand; grip: the gun hand's wrist as drawn and the gun's trigger node, in the weapon node's space (how the gun sits in the hand); gunPlacement: the drawn gun as "
             "measured before VReload moves it, in the weapon's space: whether FRIK has an offset for it (it is left alone), the hand, the trigger's node and its mesh, and shift, "
@@ -176,6 +180,7 @@ namespace vreload
                 state.rockReserved = RockCompat::isReserved();
                 state.heisenbergOff = RockCompat::isHeisenbergOff();
                 state.rockReload = RockCompat::usesRockReload();
+                state.pointsAtTarget = ManualReload::isActivateTargeted();
                 if (const auto pouch = _manualReload.pouchWorld()) {
                     state.hasPouch = true;
                     state.pouchWorld = { pouch->x, pouch->y, pouch->z };
@@ -270,7 +275,11 @@ namespace vreload
                             { "ready", state.gunTest.ready } } },
                     { "learner", { { "step", state.learner.step }, { "gun", state.learner.gun }, { "result", state.learner.result }, { "gunHasScript", state.hasScript } } },
                     { "handPlacement", { { "frik", state.frik }, { "placing", state.handPlaced } } },
-                    { "rock", { { "reserved", state.rockReserved }, { "heisenbergGrabOff", state.heisenbergOff }, { "reloadsWithA", state.rockReload } } } };
+                    { "rock",
+                        { { "reserved", state.rockReserved },
+                            { "heisenbergGrabOff", state.heisenbergOff },
+                            { "reloadsWithA", state.rockReload },
+                            { "pointsAtTarget", state.pointsAtTarget } } } };
             });
     }
 
