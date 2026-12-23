@@ -230,7 +230,7 @@ namespace vreload
         if (_boltLockedBack && (!original || name != _lockedBolt || _shown[_lockedBolt].original.get() != original)) {
             auto& shown = _shown[_lockedBolt];
             if (shown.original) {
-                RE::NiNodeUtils::SetVisible(shown.original.get(), true);
+                RE::NiNodeUtils::SetVisible(shown.original.get(), !shown.keptHidden);
             }
             MagazineVisuals::detach(shown.copy.get());
             _shown.erase(_lockedBolt);
@@ -937,7 +937,7 @@ namespace vreload
         // the gun as the engine shows it; the dropped copies keep falling
         for (auto& [name, shown] : _shown) {
             if (shown.original) {
-                RE::NiNodeUtils::SetVisible(shown.original.get(), true);
+                RE::NiNodeUtils::SetVisible(shown.original.get(), !shown.keptHidden);
             }
             MagazineVisuals::detach(shown.copy.get());
         }
@@ -961,7 +961,7 @@ namespace vreload
     {
         for (auto& [name, shown] : _shown) {
             if (shown.original) {
-                RE::NiNodeUtils::SetVisible(shown.original.get(), true);
+                RE::NiNodeUtils::SetVisible(shown.original.get(), !shown.keptHidden);
             }
             MagazineVisuals::detach(shown.copy.get());
         }
@@ -1011,6 +1011,8 @@ namespace vreload
                 }
                 shown.original.reset(original);
                 shown.copy = MagazineVisuals::copy(original, false);
+                // by the animation too: the gun's own magazine can be hidden now because it is out
+                shown.keptHidden = (original->flags.flags & 1) != 0 && !part.keys.empty() && part.keys.front().hidden;
             }
             const auto key = part.at(t);
             const bool hidden = key.hidden || (awaited && name == *awaited) || (ammoOut && _ammoPart.object && shown.original.get() == _ammoPart.object);

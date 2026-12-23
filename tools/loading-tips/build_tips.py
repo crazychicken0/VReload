@@ -11,9 +11,9 @@ import struct
 import sys
 import zlib
 
-# The chance each tip has to be among a load's candidates, of which the game shows one first: with seven tips, about one
+# The chance each tip has to be among a load's candidates, of which the game shows one first: with twelve tips, about one
 # load in four starts with one where no other conditioned screen qualifies. The game's own have up to 20.
-PERCENT = 4.0
+PERCENT = 2.5
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "fomod", "tips", "VReload Loading Tips.esp")
 
 # the tip, and the screen in Fallout4.esm whose model it has. The order gives the form IDs: add new ones at the end
@@ -25,6 +25,13 @@ TIPS = [
     ("LaserLatch", "The latch on a laser rifle doesn't need a gentle touch. Slap it!", "Weapons17LaserWeapons"),
     ("VaultTec", "Vault-Tec reminds you: the magazine goes in the gun before the shooting starts.", "Weapons27Pistols"),
     ("WarNeverChanges", "War never changes. Magazines, however, must be changed regularly.", "MagazineGunsAndBullets"),
+    # a nod to Habie147, whose bounty started the mod: his name for a fusion cell
+    ("Marshmallow", "The yellow marshmallow is a fusion cell. Do not eat it. It goes in the laser rifle.", "Weapons17LaserWeapons"),
+    # the sound alerts of his streams, word for word
+    ("RightUp", "That's going right up my @$$", "Weapons1610mm"),
+    ("Wiggle", "Git wiggled on", "Weapons25Automatic"),
+    ("PowerArmor", "He is 3.5 metric tons of raw sexual aggression", "Armor03PowerArmor8X01"),
+    ("BigRedButton", "Legalize nuclear bombs", "Weapons22FatMan"),
 ]
 
 

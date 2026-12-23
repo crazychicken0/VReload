@@ -131,6 +131,7 @@ Often wrong:
   - the magazine doesn't drop: its step is a "move" and should be an "eject"
   - a charging handle or slide stays back: its closing move needs "springs": true
   - something invisible has to be grabbed: a step moves a part that is hidden then. Remove the step.
+  - a second magazine, or another part, floats by the gun: remove that part from "parts", if no step moves it.
 
 The whole format, and tools that show what moves when in a recording:
 https://github.com/crazychicken0/VReload/blob/main/docs/ADDONS.md

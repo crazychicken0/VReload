@@ -174,6 +174,8 @@ namespace vreload
         {
             RE::NiPointer<RE::NiAVObject> original;
             RE::NiPointer<RE::NiAVObject> copy;
+            // the gun keeps it hidden, but for a while in its reload (a pistol's spare magazine): so it is again after it
+            bool keptHidden = false;
         };
 
         void finishStep(const AmmoSnapshot& snap, const ReloadScript& script);
