@@ -50,6 +50,7 @@ namespace
         bool hasScript = false;
         bool frik = false;
         bool handPlaced = false;
+        bool heldByBoth = false;
         vreload::HammerCock::Status hammer;
         bool rockReserved = false;
         bool heisenbergOff = false;
@@ -148,7 +149,8 @@ namespace vreload
             "or the offhand's palm swiped from spurWorld toward cockedWorld); rock: whether the offhand is reserved with ROCK (heisenbergGrabOff: kept from taking objects with "
             "Heisenberg) and A releases the "
             "magazine, and whether the gun hand points at something A would open or pick up (pointsAtTarget); handPlacement: whether FRIK's API places the offhand on a part it "
-            "holds (the crank's knob, a magazine on its slide), and whether it does now; gunTest: bTestAllGuns, the gun lent to be tried (number of count) and whether it is in "
+            "holds (the crank's knob, a magazine on its slide), and whether it does now, and whether both hands hold the gun (FRIK's or ROCK's hold); gunTest: bTestAllGuns, the "
+            "gun lent to be tried (number of count) and whether it is in "
             "hand; grip: the gun hand's wrist as drawn and the gun's trigger node, in the weapon node's space (how the gun sits in the hand); gunPlacement: the drawn gun as "
             "measured before VReload moves it, in the weapon's space: whether FRIK has an offset for it (it is left alone), the hand, the trigger's node and its mesh, and shift, "
             "what a modded gun is moved by (null: it isn't; byGrip: by the back of its grip, into the palm); learner: bLearnReloads, a mod's gun's first reload played by the game "
@@ -176,6 +178,7 @@ namespace vreload
                 state.hasScript = ReloadScripts::find(snap.weaponFormId) != nullptr;
                 state.frik = HandPlacement::hasFrik();
                 state.handPlaced = HandPlacement::isPlacing();
+                state.heldByBoth = HandPlacement::isGunHeldByBoth();
                 state.hammer = _manualReload.hammerStatus();
                 state.rockReserved = RockCompat::isReserved();
                 state.heisenbergOff = RockCompat::isHeisenbergOff();
@@ -274,7 +277,7 @@ namespace vreload
                             { "gun", state.gunTest.gun },
                             { "ready", state.gunTest.ready } } },
                     { "learner", { { "step", state.learner.step }, { "gun", state.learner.gun }, { "result", state.learner.result }, { "gunHasScript", state.hasScript } } },
-                    { "handPlacement", { { "frik", state.frik }, { "placing", state.handPlaced } } },
+                    { "handPlacement", { { "frik", state.frik }, { "placing", state.handPlaced }, { "gunHeldByBoth", state.heldByBoth } } },
                     { "rock",
                         { { "reserved", state.rockReserved },
                             { "heisenbergGrabOff", state.heisenbergOff },

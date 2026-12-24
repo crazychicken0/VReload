@@ -102,8 +102,8 @@ namespace vreload
         // a round can be taken from the pouch with no reload started: a gun with a loading gate, not full
         [[nodiscard]] static bool takesRoundAnytime(const AmmoSnapshot& snap, const ReloadScript& script);
 
-        // the step now is worked by the gun hand (a lever action's lever), or by the hand that holds the gun (a pump): the
-        // offhand is free to hold the gun
+        // the step now is worked by the gun hand (a lever action's lever), or the offhand still holds the gun (also by its
+        // pump, which it works): the offhand's grip is the gun's
         [[nodiscard]] bool usesGunHand() const
         {
             return _running && (_gunHandStep || _gunHeld);
@@ -166,6 +166,14 @@ namespace vreload
         [[nodiscard]] std::size_t stepAfter(const ReloadScript& script, std::size_t step) const;
         // a bolt to be cycled that the offhand holds as the gun fires (a pump, the gun held by it): taken with no new squeeze
         void takeHeldPart(const ReloadScript& script);
+        // the offhand holding the gun let go of it, or squeezed anew: from here on its grip is the reload's
+        void updateGunHeld(const ReloadScript& script);
+        // the palm that works the parts, in the weapon's space. While ROCK holds the gun with the offhand it draws the hand
+        // fast to the gun, so then it goes by the controller
+        [[nodiscard]] std::optional<RE::NiPoint3> workingPalm(const RE::NiNode* weapon) const;
+        // the hand ROCK draws on the gun goes along with the pump it works
+        void placeOnHeldPart(const ReloadScript::Step& step);
+        void releaseHeldPart();
         // how far the lever has come, 0 to 1; none while the offhand isn't holding the gun still
         std::optional<float> followLever(const RE::NiNode* weapon, bool closing);
         [[nodiscard]] static const ReloadScript::Step* eachStep(const ReloadScript& script);
@@ -228,8 +236,14 @@ namespace vreload
         // the step, or the one after the rounds going in, is the gun hand's: the offhand's grip is the gun's
         bool _gunHandStep = false;
         bool _steadied = false;
-        // the part in the hand is what the gun is held by: FRIK's two-handed hold goes on while it's worked
+        // the offhand held the gun as the reload or the cycle started, and hasn't let go since (it may work a pump meanwhile):
+        // FRIK's or ROCK's two-handed hold goes on
         bool _gunHeld = false;
+        // beside ROCK, while it lasts: the palm in the controller's space, and the wrist and the pump as it was taken
+        std::optional<RE::NiPoint3> _palmInWand;
+        std::optional<RE::NiTransform> _heldWrist;
+        RE::NiPoint3 _heldPartAt;
+        bool _onHeldPart = false;
         std::chrono::steady_clock::time_point _heldFrom;
         std::chrono::steady_clock::time_point _steadiedAt;
         bool _flicked = false;

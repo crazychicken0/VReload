@@ -22,8 +22,8 @@ namespace vreload
         }
 
         // the wrist to put the offhand's hand at, in the weapon's space (the game's matrix convention); kept until
-        // released, followed as the gun moves
-        static void place(const RE::NiTransform& wristInWeapon);
+        // released, followed as the gun moves. overGrip: also while ROCK, which holds the gun with this hand, places it
+        static void place(const RE::NiTransform& wristInWeapon, bool overGrip = false);
 
         // the hand back to the controller
         static void release();
@@ -41,7 +41,8 @@ namespace vreload
         // the gun hand pushes its lever. Eases back to 0
         static void holdGunBack(float distance);
 
-        // whether FRIK holds the gun with both hands now
+        // whether the gun is held with both hands now, by FRIK or by a mod that tells it so (ROCK), the grip squeezed or not:
+        // ROCK's grips are toggled by default
         [[nodiscard]] static bool isGunHeldByBoth();
 
         // FRIK's two-handed hold kept off (a part is being worked near the offhand)
@@ -56,6 +57,7 @@ namespace vreload
 
         inline static bool _frik = false;
         inline static bool _placing = false;
+        inline static bool _overGrip = false;
         inline static bool _published = false;
         inline static bool _atController = false;
         inline static bool _blocked = false;

@@ -15,6 +15,8 @@ namespace
     constexpr float GUN_EASE = 0.35f;
     // above FRIK's own interaction poses: the hand is on the part the player is working
     constexpr int PRIORITY = FRIKApiV2::HAND_POSE_PRIORITY_FRIK_INTERNAL + 1;
+    // above ROCK's, which go up to 120
+    constexpr int PRIORITY_OVER_GRIP = 130;
     // the oldest FRIK API v2 with frame phases (the hand solved in the frame it's published)
     constexpr std::uint32_t MIN_VERSION = 3;
 
@@ -56,9 +58,10 @@ namespace vreload
             registered ? "" : ", but its frame callback was refused");
     }
 
-    void HandPlacement::place(const RE::NiTransform& wristInWeapon)
+    void HandPlacement::place(const RE::NiTransform& wristInWeapon, const bool overGrip)
     {
         _wristInWeapon = wristInWeapon;
+        _overGrip = overGrip;
         if (!_placing) {
             logger::info("Hand placement: the offhand on the part it holds");
         }
@@ -137,6 +140,6 @@ namespace vreload
             return;
         }
         const auto world = common::MatrixUtils::localToWorldTransform(weapon->world, _wristInWeapon);
-        _published = FRIKApiV2::inst->setHandWorldTransform(TAG, FRIKApiV2::Hand::Offhand, world, PRIORITY);
+        _published = FRIKApiV2::inst->setHandWorldTransform(TAG, FRIKApiV2::Hand::Offhand, world, _overGrip ? PRIORITY_OVER_GRIP : PRIORITY);
     }
 }

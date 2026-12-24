@@ -5,6 +5,7 @@
 #include "HandPlacement.h"
 #include "ReloadHints.h"
 #include "ReloadSpike.h"
+#include "RockCompat.h"
 #include "core/common/MatrixUtils.h"
 #include "core/game/PlayerNodes.h"
 #include "vr/game/Skelly.h"
@@ -315,6 +316,13 @@ namespace vreload
         }
         _lever.reset();
         _steadied = false;
+        _gunHeld = HandPlacement::isGunHeldByBoth();
+        if (auto* weapon = game::getWeaponNode(); _gunHeld && weapon && RockCompat::isHandMod()) {
+            const auto palm = offhandInWeapon(weapon);
+            if (const auto* wand = game::getOffhandWandNode(); wand && palm) {
+                _palmInWand = common::MatrixUtils::worldToLocalPoint(wand->world, common::MatrixUtils::localToWorldPoint(weapon->world, *palm));
+            }
+        }
         if (_cycling) {
             takeHeldPart(script);
         }
@@ -360,13 +368,17 @@ namespace vreload
         const auto& step = script.steps[_step];
         auto* weapon = game::getWeaponNode();
         const auto palm = weapon ? offhandInWeapon(weapon) : std::nullopt;
-        if (!palm || !gripDown() || step.gunHand || step.degrees > 0.0f) {
+        // the gun held by both hands, its grip may be a toggle: not squeezed now
+        if (!palm || !(gripDown() || _gunHeld) || step.gunHand || step.degrees > 0.0f) {
             return;
         }
         // a bolt's handle is lifted aside: only a hand on the handle has it, not one that holds the gun ahead of it, and the
         // gun is let go by that hand, as it would turn along with it
         const auto way = toPoint(step.path.at(1.0f)) - toPoint(step.path.at(0.0f));
         const bool alongBarrel = std::abs(way.y) >= ALONG_BARREL * way.Length();
+        if (!alongBarrel && _gunHeld && (_palmInWand || !gripDown())) {
+            return; // ROCK's hold, or a toggled one, is the gun's, however near the handle the hand is
+        }
         float reach = 0.0f;
         if (const auto* part = alongBarrel ? findPart(weapon, step.driver) : nullptr) {
             reach = (std::min)(HELD_LONGEST, part->worldBound.fRadius / (std::max)(weapon->world.scale, 1e-3f));
@@ -377,9 +389,63 @@ namespace vreload
             return;
         }
         _grabbed = true;
-        _gunHeld = alongBarrel && HandPlacement::isGunHeldByBoth();
+        _gunHeld = _gunHeld && alongBarrel;
+        if (_gunHeld && _palmInWand) {
+            if (const auto wrist = game::Skelly::findBoneWorldTransform("LArm_Hand"); wrist && !RE::VRSettings::IsLeftHandedMode()) {
+                _heldWrist = common::MatrixUtils::worldToLocalTransform(weapon->world, *wrist);
+                _heldPartAt = toPoint(step.path.at(0.0f));
+            }
+        }
         _heldFrom = std::chrono::steady_clock::now() + (_gunHeld ? std::chrono::milliseconds(0) : HELD_SETTLE);
         logger::info("Scripted reload: the {} is in the hand already{}", step.driver, _gunHeld ? ", the gun held by both" : "");
+    }
+
+    void ScriptedReload::updateGunHeld(const ReloadScript& script)
+    {
+        if (!_gunHeld) {
+            if (!_grabbed) {
+                _palmInWand.reset();
+            }
+            return;
+        }
+        const bool squeezed = gripDown() && !_gripWasDown;
+        if (!squeezed && (gripDown() || HandPlacement::isGunHeldByBoth())) {
+            return;
+        }
+        // let go; or, its grip a toggle, squeezed again: that takes the part the hand is at, as any squeeze does
+        logger::info("Scripted reload: the offhand let go of the gun{}", squeezed ? " (squeezed again)" : "");
+        _gunHeld = false;
+        _grabbed = false;
+        releaseHeldPart();
+        updateGunHandStep(script);
+    }
+
+    std::optional<RE::NiPoint3> ScriptedReload::workingPalm(const RE::NiNode* weapon) const
+    {
+        if (const auto* wand = _palmInWand ? game::getOffhandWandNode() : nullptr) {
+            return common::MatrixUtils::worldToLocalPoint(weapon->world, common::MatrixUtils::localToWorldPoint(wand->world, *_palmInWand));
+        }
+        return offhandInWeapon(weapon);
+    }
+
+    void ScriptedReload::placeOnHeldPart(const ReloadScript::Step& step)
+    {
+        if (!_gunHeld || !_grabbed || !_heldWrist || step.kind != Kind::Move) {
+            releaseHeldPart();
+            return;
+        }
+        auto wrist = *_heldWrist;
+        wrist.translate += toPoint(step.path.at(_progress)) - _heldPartAt;
+        HandPlacement::place(wrist, true);
+        _onHeldPart = true;
+    }
+
+    void ScriptedReload::releaseHeldPart()
+    {
+        if (_onHeldPart) {
+            HandPlacement::release();
+            _onHeldPart = false;
+        }
     }
 
     void ScriptedReload::onFrameUpdate(const AmmoSnapshot& snap, const ReloadScript& script)
@@ -402,11 +468,7 @@ namespace vreload
             return;
         }
 
-        if (_gunHeld && !_grabbed) {
-            // let go of the pump, and so of the gun: from here on the grip is the reload's
-            _gunHeld = false;
-            updateGunHandStep(script);
-        }
+        updateGunHeld(script);
         const auto& step = script.steps[_step];
         const float turnSpeed = gunTurnSpeed(weapon);
         // the charge after a magazine is begun by hand: seating one turns the gun as fast as a flick
@@ -459,6 +521,7 @@ namespace vreload
         playSounds(step, _progress, _progress > 0.02f);
 
         poseParts(script, animationTime(script));
+        placeOnHeldPart(step);
         _ammoVisuals.onFrameUpdate(_ammoPart, true, _ammoInHand && !_ammoEngaged);
 
         const float done = step.kind == Kind::Eject ? step.path.progressWithLengthTravelled(EJECT_LENGTH) : DONE;
@@ -546,12 +609,14 @@ namespace vreload
 
     void ScriptedReload::updateMove(const ReloadScript& script, const ReloadScript::Step& step, const RE::NiNode* weapon)
     {
-        const auto palm = offhandInWeapon(weapon);
+        const auto palm = workingPalm(weapon);
         if (!palm) {
             _slap.reset();
             return;
         }
-        const bool down = gripDown();
+        const bool squeezed = gripDown() && !_gripWasDown;
+        // the gun held by its pump, its grip a toggle: held with no squeeze
+        const bool down = gripDown() || _gunHeld;
         if (!_grabbed) {
             if (step.slap) {
                 const auto from = step.path.at(0.0f);
@@ -569,7 +634,7 @@ namespace vreload
             // a crank is taken anywhere round its handle's circle
             const bool atPart =
                 distanceBetween(*palm, toPoint(step.path.at(_progress))) < GRAB_RADIUS || (step.degrees > 0.0f && distanceBetween(*palm, step.pivot) < GRAB_RADIUS * 1.5f);
-            if (down && !_gripWasDown && atPart) {
+            if (squeezed && atPart) {
                 _grabbed = true;
                 _grabOffset.reset();
                 _pulled = false;
@@ -947,6 +1012,9 @@ namespace vreload
         _running = false;
         _gunHandStep = false;
         _gunHeld = false;
+        _palmInWand.reset();
+        _heldWrist.reset();
+        releaseHeldPart();
         HandPlacement::holdGunBack(0.0f);
         _boltLockedBack = false;
         _ammoInHand = false;
@@ -976,6 +1044,9 @@ namespace vreload
         _running = false;
         _gunHandStep = false;
         _gunHeld = false;
+        _palmInWand.reset();
+        _heldWrist.reset();
+        releaseHeldPart();
         HandPlacement::holdGunBack(0.0f);
         _cycling = false;
         _each = false;
@@ -1173,7 +1244,7 @@ namespace vreload
         _status.boltLockedBack = _boltLockedBack;
         const auto target = common::MatrixUtils::localToWorldPoint(weapon->world, local);
         _status.targetWorld = { target.x, target.y, target.z };
-        if (const auto palm = offhandInWeapon(weapon)) {
+        if (const auto palm = workingPalm(weapon)) {
             const auto world = common::MatrixUtils::localToWorldPoint(weapon->world, *palm);
             _status.palmWorld = { world.x, world.y, world.z };
         }
