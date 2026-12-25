@@ -52,6 +52,7 @@ namespace
         bool handPlaced = false;
         bool heldByBoth = false;
         vreload::HammerCock::Status hammer;
+        vreload::TriggerGate::Status trigger;
         bool rockReserved = false;
         bool heisenbergOff = false;
         bool rockReload = false;
@@ -155,7 +156,9 @@ namespace vreload
             "measured before VReload moves it, in the weapon's space: whether FRIK has an offset for it (it is left alone), the hand, the trigger's node and its mesh, and shift, "
             "what a modded gun is moved by (null: it isn't; byGrip: by the back of its grip, into the palm); learner: bLearnReloads, a mod's gun's first reload played by the game "
             "and made into its script "
-            "(step idle, empty, reload or build; result: how the last one ended), and whether the drawn gun has a script",
+            "(step idle, empty, reload or build; result: how the last one ended), and whether the drawn gun has a script; triggerPull: realistic trigger pull (bTriggerPull), "
+            "whether it gates the trigger now (gating: a gun drawn, no menu) and keeps it from the game (blocked), the pull it has to reach (pullPoint, lower with a hairTrigger), "
+            "the controller's pull, and the pull as the controller's trigger button last went down (gameSawPressAt; the game itself fires by the axis, from 0.5)",
             [this](VReloadState& state) {
                 const auto& snap = _ammoProbe.last();
                 state.hasWeapon = snap.hasWeapon;
@@ -180,6 +183,7 @@ namespace vreload
                 state.handPlaced = HandPlacement::isPlacing();
                 state.heldByBoth = HandPlacement::isGunHeldByBoth();
                 state.hammer = _manualReload.hammerStatus();
+                state.trigger = _manualReload.triggerStatus();
                 state.rockReserved = RockCompat::isReserved();
                 state.heisenbergOff = RockCompat::isHeisenbergOff();
                 state.rockReload = RockCompat::usesRockReload();
@@ -228,6 +232,14 @@ namespace vreload
                             { "spurWorld", state.hammer.spurWorld },
                             { "cockedWorld", state.hammer.cockedWorld },
                             { "palmWorld", state.hammer.palmWorld } } },
+                    { "triggerPull",
+                        { { "on", state.trigger.on },
+                            { "gating", state.trigger.gating },
+                            { "blocked", state.trigger.blocked },
+                            { "pullPoint", state.trigger.pullPoint },
+                            { "pull", state.trigger.pull },
+                            { "hairTrigger", state.trigger.hairTrigger },
+                            { "gameSawPressAt", state.trigger.gameSawPressAt ? nlohmann::json(*state.trigger.gameSawPressAt) : nlohmann::json() } } },
                     { "scriptedReload",
                         { { "running", state.scripted.running },
                             { "step", state.scripted.step },
@@ -407,12 +419,14 @@ namespace vreload
         // every frame, at the main menu and while a game loads too, where there is no player to read
         // and not while a save loads, when the player's process data is being rebuilt off the main thread
         if (!_sessionReady || !game::isPlayerLoaded()) {
+            _manualReload.releaseTrigger();
             return;
         }
 
         // a new game sends its F4SE message before the world loads: wait out the loading screen, then a few more frames
         if (_menus.isLoadingMenuOpen()) {
             _framesSinceLoading = 0;
+            _manualReload.releaseTrigger();
             return;
         }
         if (_framesSinceLoading < SETTLE_FRAMES) {

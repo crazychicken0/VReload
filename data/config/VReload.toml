@@ -75,6 +75,16 @@ bMagFlick = true
 # at any time, and either can be closed and fired before it's full. Off, one trip to the pouch loads them all.
 bLoadEachRound = true
 
+# Realistic trigger pull, for controllers with an analog trigger: a gun fires only when the trigger is pulled all the way,
+# and a gun with a hair trigger receiver sooner. It holds the trigger back from the game until then; it can't make the game
+# fire earlier than it otherwise would.
+bTriggerPull = false
+# How far the trigger has to go, from 0 (at rest) to 1. Some controllers never quite read 1.
+fFullPull = 0.9
+# The same with a hair trigger: 0.5 for half a pull, 0.25 for a quarter. The game itself fires from about half a pull, so
+# a quarter is likely no different from half.
+fHairTriggerPull = 0.5
+
 # Learn modded guns' reloads: the first time you press the magazine release on a mod's gun VReload doesn't know, the game's
 # own reload plays once while VReload watches, and every reload after it is by hand, with that gun's own moving parts. What
 # it learns is kept in Documents\My Games\Fallout4VR\VReload, a folder for each gun; README.txt there says how to fix one.
@@ -220,4 +230,4 @@ bSceneDepthDiagnostics = false
 bVRUIShowFingerTip = false
 
 # Internal use for versioning
-iVersion = 23
+iVersion = 24

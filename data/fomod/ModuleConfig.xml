@@ -122,6 +122,31 @@
             </plugin>
           </plugins>
         </group>
+        <group name="Trigger pull" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="Off (default)">
+              <description>Guns fire at the same point of the trigger as in the base game.</description>
+              <files>
+                <file source="fomod\options\trigger-off.toml" destination="F4SE\Plugins\VReload\Installer\trigger.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Recommended"/></typeDescriptor>
+            </plugin>
+            <plugin name="Full pull, hair trigger at half">
+              <description>For controllers with an analog trigger. A gun fires only when the trigger is pulled all the way; with a hair trigger receiver, at half a pull.</description>
+              <files>
+                <file source="fomod\options\trigger-half.toml" destination="F4SE\Plugins\VReload\Installer\trigger.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+            <plugin name="Full pull, hair trigger at a quarter">
+              <description>For controllers with an analog trigger. A gun fires only when the trigger is pulled all the way; with a hair trigger receiver, from a quarter pull. The game itself fires from about half a pull, so this is likely no different from half.</description>
+              <files>
+                <file source="fomod\options\trigger-quarter.toml" destination="F4SE\Plugins\VReload\Installer\trigger.toml" priority="0"/>
+              </files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
       </optionalFileGroups>
     </installStep>
     <installStep name="Loading screens">

@@ -2,6 +2,14 @@
 
 #include "core/game/PlayerNodes.h"
 
+namespace
+{
+    // Fallout4.esm's 'dn_HasReceiver_FastSemiAuto', which names a gun "Hair Trigger": every hair trigger receiver of the
+    // game and its DLCs adds it, and nothing else does (.local\scripts\hair_trigger.py), so a mod's made the same way is
+    // known too
+    constexpr RE::TESFormID HAIR_TRIGGER_KEYWORD = 0x0016303B;
+}
+
 namespace vreload
 {
     AmmoSnapshot AmmoProbe::read()
@@ -28,6 +36,9 @@ namespace vreload
         // the instance (with its mods) has the real capacity; the base form's is the fallback
         const auto* instance = static_cast<const RE::TESObjectWEAP::InstanceData*>(equipped.item.instanceData.get());
         snap.ammoCapacity = instance ? instance->ammoCapacity : weapon->weaponData.ammoCapacity;
+        snap.isGun = (instance ? instance->type : weapon->weaponData.type).get() == RE::WEAPON_TYPE::kGun;
+        // the receiver's keywords are the instance's; a gun that has one built in carries it on its own form
+        snap.hairTrigger = (instance && instance->keywords && instance->keywords->HasKeywordID(HAIR_TRIGGER_KEYWORD)) || weapon->HasKeywordID(HAIR_TRIGGER_KEYWORD);
 
         if (const auto* data = static_cast<const RE::EquippedWeaponData*>(equipped.data.get())) {
             snap.ammoCount = data->ammoCount;

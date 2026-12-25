@@ -62,6 +62,9 @@ namespace vreload
 
         manualReload = config[DEFAULT_SECTION]["bManualReload"].value_or(true);
         recordHoldsForAllGuns = config[DEFAULT_SECTION]["bRecordHoldsForAllGuns"].value_or(false);
+        triggerPull = config[DEFAULT_SECTION]["bTriggerPull"].value_or(false);
+        fullPull = config[DEFAULT_SECTION]["fFullPull"].value_or(0.9f);
+        hairTriggerPull = config[DEFAULT_SECTION]["fHairTriggerPull"].value_or(0.5f);
         showHints = config[DEFAULT_SECTION]["bShowHints"].value_or(true);
         const auto colorText = config[DEFAULT_SECTION]["sHintColor"].value_or(std::string("green"));
         const auto color = parseHintColor(colorText);
@@ -176,6 +179,9 @@ namespace vreload
                 } else if (const auto string = node.value_exact<std::string>()) {
                     value = *string;
                     shown = *string;
+                } else if (const auto number = node.value_exact<double>()) {
+                    value = static_cast<float>(*number);
+                    shown = std::format("{}", *number);
                 } else {
                     continue;
                 }

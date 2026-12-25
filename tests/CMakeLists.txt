@@ -18,6 +18,7 @@ add_executable(${PROJECT_NAME}_tests
   reload/MagazineGuessTests.cpp
   reload/HintColorTests.cpp
   reload/HandSlapTests.cpp
+  reload/TriggerPullTests.cpp
   reload/LeverPushTests.cpp
   reload/GripAlignTests.cpp
   reload/ReloadBuilderTests.cpp

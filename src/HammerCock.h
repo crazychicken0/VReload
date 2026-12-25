@@ -37,8 +37,8 @@ namespace vreload
         // the shot let the hammer down
         void onShot();
 
-        // a frame with the gun in hand and no reload running
-        void onFrameUpdate(const ReloadScript& script);
+        // a frame with the gun in hand and no reload running; triggerPulled: this frame, where the gun would fire
+        void onFrameUpdate(const ReloadScript& script, bool triggerPulled);
 
         // a frame of a reload whose step is the hammer: whether the gun hand pulls it now, by the same input as after a shot
         [[nodiscard]] bool isPulledInReload();

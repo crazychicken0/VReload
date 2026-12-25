@@ -48,6 +48,8 @@ namespace vreload
                     onBeforeArmSolve();
                 } catch (const std::exception& e) {
                     logger::error("Hand placement: {}", e.what());
+                } catch (...) {
+                    logger::error("Hand placement: an unknown exception");
                 }
             },
             nullptr,
@@ -57,7 +59,13 @@ namespace vreload
             TAG_GUN,
             static_cast<std::uint32_t>(FRIKApiV2::FramePhase::AfterWeaponPosition),
             [](std::uint32_t, void*) noexcept {
-                onAfterWeaponPosition();
+                try {
+                    onAfterWeaponPosition();
+                } catch (const std::exception& e) {
+                    logger::error("Hand placement (holding the gun back): {}", e.what());
+                } catch (...) {
+                    logger::error("Hand placement (holding the gun back): an unknown exception");
+                }
             },
             nullptr,
             FRIKApiV2::HAND_POSE_PRIORITY_DEFAULT);
@@ -65,7 +73,13 @@ namespace vreload
             TAG_DRAWN,
             static_cast<std::uint32_t>(FRIKApiV2::FramePhase::AfterWorldFinal),
             [](std::uint32_t, void*) noexcept {
-                onAfterWorldFinal();
+                try {
+                    onAfterWorldFinal();
+                } catch (const std::exception& e) {
+                    logger::error("Hand placement (the hand as drawn): {}", e.what());
+                } catch (...) {
+                    logger::error("Hand placement (the hand as drawn): an unknown exception");
+                }
             },
             nullptr,
             FRIKApiV2::HAND_POSE_PRIORITY_DEFAULT);

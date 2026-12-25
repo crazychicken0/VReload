@@ -211,6 +211,32 @@
         {
           "type": "switcher",
           "valueType": "bool",
+          "text": "Realistic trigger pull",
+          "help": "A gun fires only when the trigger is pulled all the way, and a gun with a hair trigger sooner. For controllers with an analog trigger.",
+          "default": false,
+          "storage": { "path": ["VReload", "bTriggerPull"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Full trigger pull",
+          "help": "How far the trigger has to go for a gun to fire, from 0 (at rest) to 1. Some controllers never quite read 1.",
+          "default": 0.9,
+          "valueOptions": { "min": 0.5, "max": 1.0, "step": 0.05 },
+          "storage": { "path": ["VReload", "fFullPull"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Hair trigger pull",
+          "help": "How far the trigger has to go on a gun with a hair trigger: 0.5 is half a pull, 0.25 a quarter. The game itself fires from about half, so lower than that is likely no different.",
+          "default": 0.5,
+          "valueOptions": { "min": 0.1, "max": 0.9, "step": 0.05 },
+          "storage": { "path": ["VReload", "fHairTriggerPull"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
           "text": "Learn modded guns' reloads",
           "help": "The first time you press the magazine release on a mod's gun VReload doesn't know, the game's own reload plays once while VReload watches. Every reload after it is by hand.",
           "default": true,

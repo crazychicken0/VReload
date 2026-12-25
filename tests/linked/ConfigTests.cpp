@@ -22,4 +22,7 @@ TEST_CASE("Config: the shipped config loads with its values")
     CHECK(config.rackWhenEmpty);
     CHECK(config.alignGuns);
     CHECK(config.learnReloads);
+    CHECK_FALSE(config.triggerPull);
+    CHECK(f4cf::common::fEqual(config.fullPull, 0.9f));
+    CHECK(f4cf::common::fEqual(config.hairTriggerPull, 0.5f));
 }

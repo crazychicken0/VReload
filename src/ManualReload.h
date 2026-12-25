@@ -8,6 +8,7 @@
 #include "MagazineVisuals.h"
 #include "ReloadScripts.h"
 #include "ScriptedReload.h"
+#include "TriggerGate.h"
 #include "vr/game/WandActivationSphere.h"
 
 namespace vreload
@@ -47,6 +48,18 @@ namespace vreload
         }
 
         void reset();
+
+        // the trigger held back until its pull point, given back: a loading screen, where nothing is updated
+        void releaseTrigger()
+        {
+            _trigger.release();
+        }
+
+        // the trigger's pull and whether it has a hair trigger (devbench's state)
+        [[nodiscard]] const TriggerGate::Status& triggerStatus() const
+        {
+            return _trigger.status();
+        }
 
         // the magazine release was pressed on a gun whose reload is to be learned (ReloadLearner): true once
         [[nodiscard]] bool takeLearnRequest()
@@ -111,7 +124,9 @@ namespace vreload
         [[nodiscard]] static bool isMenuOpen();
 
         // the trigger pulled on an empty gun, which the game doesn't see: its click
-        static void updateDryFire(const AmmoSnapshot& snap, std::string_view state);
+        void updateDryFire(const AmmoSnapshot& snap, std::string_view state) const;
+        // the game's trigger until its pull point (bTriggerPull), with the manual reload on or off
+        TriggerGate _trigger;
 
         // the node the pouch zone is measured from, moved to the player body's off-side hip; null without a skeleton
         RE::NiNode* updatePouchAnchor();

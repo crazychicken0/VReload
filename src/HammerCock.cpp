@@ -85,7 +85,7 @@ namespace vreload
         hideCopy();
     }
 
-    void HammerCock::onFrameUpdate(const ReloadScript& script)
+    void HammerCock::onFrameUpdate(const ReloadScript& script, const bool triggerPulled)
     {
         showHammer(script);
         // a trigger held through the cocking would fire at once
@@ -110,7 +110,7 @@ namespace vreload
             cock(script, "cocked with the gun hand");
             return;
         }
-        if (input::controllers().isPressed(input::Hand::Primary, vr::k_EButton_SteamVR_Trigger)) {
+        if (triggerPulled) {
             input::haptics().trigger(input::Hand::Primary, input::HapticPattern::Tick);
         }
         if (g_config.showHints && spur) {

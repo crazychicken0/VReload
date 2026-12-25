@@ -80,6 +80,12 @@ namespace vreload
         // how fast the gun has to turn, degrees a second, for a flick to close it (a break action's barrels, a cylinder)
         float flickSpeed = 400.0f;
 
+        // realistic trigger pull: a gun fires only at a full pull of the analog trigger, one with a hair trigger sooner
+        // (TriggerGate); the pulls from 0 (at rest) to 1
+        bool triggerPull = false;
+        float fullPull = 0.9f; // some controllers never quite read 1
+        float hairTriggerPull = 0.5f;
+
         // the part the hand works next glows, and once it's held an arrow shows which way it goes (ReloadHints)
         bool showHints = true;
         HintColor hintColor = DEFAULT_HINT_COLOR;

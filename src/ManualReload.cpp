@@ -221,6 +221,7 @@ namespace vreload
         // the framework resets every suppression on a load; forget ours to match
         _reloadButtonSuppressed = false;
         _triggerSuppressed = false;
+        _trigger.release();
         _visuals.clear();
         _scripted.clear();
         _crank.clear();
@@ -233,6 +234,7 @@ namespace vreload
     void ManualReload::onSessionUnloading()
     {
         updateOffhandWorking(false);
+        _trigger.release();
         _hammer.clear();
         releaseMagazineHand();
         _visuals.clear();
@@ -251,6 +253,7 @@ namespace vreload
     void ManualReload::onFrameUpdate(const AmmoSnapshot& snap, const ReloadSpike& spike, const bool enabled)
     {
         _releasePressed = readMagazineRelease();
+        _trigger.onFrameUpdate(snap, !isMenuOpen());
         updateGun(snap, spike, enabled);
         updateOffhandWorking(enabled && snap.hasWeapon && game::isWeaponDrawn() && !isMenuOpen());
     }
@@ -374,7 +377,7 @@ namespace vreload
                 // the reload starts with the hammer pulled back, and shows it from there
                 _hammer.clear();
             } else {
-                _hammer.onFrameUpdate(*hammer);
+                _hammer.onFrameUpdate(*hammer, _trigger.pulled());
             }
         }
 
@@ -883,9 +886,10 @@ namespace vreload
         return caster && caster->IsPrimaryCaster() && caster->GetActivatePickRef().get();
     }
 
-    void ManualReload::updateDryFire(const AmmoSnapshot& snap, const std::string_view state)
+    void ManualReload::updateDryFire(const AmmoSnapshot& snap, const std::string_view state) const
     {
-        if (snap.ammoCount > 0 || !input::controllers().isPressed(input::Hand::Primary, vr::k_EButton_SteamVR_Trigger)) {
+        // where the gun would fire: its pull point, with bTriggerPull
+        if (snap.ammoCount > 0 || !_trigger.pulled()) {
             return;
         }
         const auto* own = AmmoProbe::dryFireSound();

@@ -14,6 +14,8 @@ namespace vreload
         std::string ammoName;
         std::uint32_t ammoCount = 0; // EquippedWeaponData::ammoCount: rounds in the magazine
         std::uint32_t ammoCapacity = 0; // the instance's capacity, as modded (0 for melee/unarmed)
+        bool isGun = false; // a ranged weapon fired by its trigger, not a melee one, a grenade or a mine
+        bool hairTrigger = false; // it has a hair trigger receiver
 
         bool sameLoadout(const AmmoSnapshot& other) const
         {
