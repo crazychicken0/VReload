@@ -7,7 +7,7 @@ namespace vreload
 {
     /**
      * Realistic trigger pull (bTriggerPull): while a gun is drawn, the trigger is kept from the game until it's pulled all
-     * the way, or half or a quarter on a gun with a hair trigger. It can only hide the trigger, never press it early: the
+     * the way, or half on a gun with a hair trigger (fHairTriggerPull). It can only hide the trigger, never press it early: the
      * game still fires no sooner than at its own point: 0.5 on the trigger's axis, measured headless (the button's bit alone
      * doesn't fire). What the controller read is logged at the first shot.
      * Game thread only.

@@ -81,8 +81,7 @@ bLoadEachRound = true
 bTriggerPull = false
 # How far the trigger has to go, from 0 (at rest) to 1. Some controllers never quite read 1.
 fFullPull = 0.9
-# The same with a hair trigger: 0.5 for half a pull, 0.25 for a quarter. The game itself fires from about half a pull, so
-# a quarter is likely no different from half.
+# The same with a hair trigger: 0.5 for half a pull. The game itself fires from half a pull, so it can't be lighter.
 fHairTriggerPull = 0.5
 
 # Learn modded guns' reloads: the first time you press the magazine release on a mod's gun VReload doesn't know, the game's

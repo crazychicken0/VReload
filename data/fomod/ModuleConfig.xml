@@ -138,13 +138,6 @@
               </files>
               <typeDescriptor><type name="Optional"/></typeDescriptor>
             </plugin>
-            <plugin name="Full pull, hair trigger at a quarter">
-              <description>For controllers with an analog trigger. A gun fires only when the trigger is pulled all the way; with a hair trigger receiver, from a quarter pull. The game itself fires from about half a pull, so this is likely no different from half.</description>
-              <files>
-                <file source="fomod\options\trigger-quarter.toml" destination="F4SE\Plugins\VReload\Installer\trigger.toml" priority="0"/>
-              </files>
-              <typeDescriptor><type name="Optional"/></typeDescriptor>
-            </plugin>
           </plugins>
         </group>
       </optionalFileGroups>

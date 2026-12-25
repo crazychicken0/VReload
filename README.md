@@ -83,7 +83,7 @@ live.
 | `bRockReloadButton`   | `true`  | With ROCK installed, A releases the magazine instead of the grip    |
 | `bTriggerPull`        | `false` | A gun fires only at a full trigger pull, one with a hair trigger sooner |
 | `fFullPull`           | `0.9`   | The full pull, from 0 to 1                                          |
-| `fHairTriggerPull`    | `0.5`   | The pull with a hair trigger; the game itself fires from about half |
+| `fHairTriggerPull`    | `0.5`   | The pull with a hair trigger; the game itself fires from half, so not lighter |
 | `fFlickSpeed`         | `400.0` | How hard a flick closes a break action or a cylinder (degrees/s)    |
 
 The file describes the rest.

@@ -229,9 +229,9 @@
           "type": "slider",
           "valueType": "float",
           "text": "Hair trigger pull",
-          "help": "How far the trigger has to go on a gun with a hair trigger: 0.5 is half a pull, 0.25 a quarter. The game itself fires from about half, so lower than that is likely no different.",
+          "help": "How far the trigger has to go on a gun with a hair trigger: 0.5 is half a pull. The game itself fires from half a pull, so it can't be lighter than that.",
           "default": 0.5,
-          "valueOptions": { "min": 0.1, "max": 0.9, "step": 0.05 },
+          "valueOptions": { "min": 0.5, "max": 0.9, "step": 0.05 },
           "storage": { "path": ["VReload", "fHairTriggerPull"] }
         },
         {
