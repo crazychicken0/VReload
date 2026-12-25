@@ -391,8 +391,9 @@ namespace vreload
         _grabbed = true;
         _gunHeld = _gunHeld && alongBarrel;
         if (_gunHeld && _palmInWand) {
-            if (const auto wrist = game::Skelly::findBoneWorldTransform("LArm_Hand"); wrist && !RE::VRSettings::IsLeftHandedMode()) {
-                _heldWrist = common::MatrixUtils::worldToLocalTransform(weapon->world, *wrist);
+            // both as drawn: ROCK turns the gun late in the frame, so the weapon now and the wrist may not belong together
+            if (const auto& wrist = HandPlacement::drawnWristInWeapon(); wrist && !RE::VRSettings::IsLeftHandedMode()) {
+                _heldWrist = *wrist;
                 _heldPartAt = toPoint(step.path.at(0.0f));
             }
         }
@@ -541,6 +542,21 @@ namespace vreload
     {
         const auto& step = script.steps[_step];
         return step.opens || (!step.closes && _step + 1 < script.steps.size() && script.steps[_step + 1].opens);
+    }
+
+    bool ScriptedReload::isAtHammer(const ReloadScript& script) const
+    {
+        return _running && _step < script.steps.size() && script.steps[_step].kind == Kind::Move && script.steps[_step].driver == script.hammer && !playsByItself(script);
+    }
+
+    void ScriptedReload::cockHammer()
+    {
+        if (!_flicked) {
+            _flicked = true;
+            _grabbed = false;
+            input::haptics().trigger(input::Hand::Primary, input::HapticPattern::DoubleClick);
+            logger::info("Scripted reload: the hammer cocked with the gun hand");
+        }
     }
 
     void ScriptedReload::showHints(const ReloadScript& script, const RE::NiNode* weapon)

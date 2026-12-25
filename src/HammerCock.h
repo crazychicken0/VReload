@@ -40,6 +40,9 @@ namespace vreload
         // a frame with the gun in hand and no reload running
         void onFrameUpdate(const ReloadScript& script);
 
+        // a frame of a reload whose step is the hammer: whether the gun hand pulls it now, by the same input as after a shot
+        [[nodiscard]] bool isPulledInReload();
+
         // the stick given back to the game, the hammer left as it is (a menu, the gun put away)
         void pause();
 
@@ -78,6 +81,8 @@ namespace vreload
         void showHammer(const ReloadScript& script);
         void hideCopy();
         void suppressInput(bool suppress);
+        // the cocking input this frame, hidden from the game while it's wanted; true as it's pulled
+        bool readInput(bool wanted);
         void showHint(const ReloadScript& script, const Spur& spur);
 
         bool _down = false;

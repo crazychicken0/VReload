@@ -11,6 +11,7 @@ namespace
 
     constexpr auto TAG = "VReload_HandHold";
     constexpr auto TAG_GUN = "VReload_HoldGunBack";
+    constexpr auto TAG_DRAWN = "VReload_DrawnHand";
     // the gun eases back to the hand by this much of the way each frame, so it doesn't jump as a lever closes
     constexpr float GUN_EASE = 0.35f;
     // above FRIK's own interaction poses: the hand is on the part the player is working
@@ -20,6 +21,14 @@ namespace
     // the oldest FRIK API v2 with frame phases (the hand solved in the frame it's published)
     constexpr std::uint32_t MIN_VERSION = 3;
 
+    std::optional<RE::NiTransform> gunHandWand()
+    {
+        RE::NiTransform wand;
+        if (!FRIKApiV2::inst->getTrackedHandTransform(FRIKApiV2::Hand::Primary, FRIKApiV2::TrackedHandKind::Wand, &wand)) {
+            return std::nullopt;
+        }
+        return wand;
+    }
 }
 
 namespace vreload
@@ -52,6 +61,14 @@ namespace vreload
             },
             nullptr,
             FRIKApiV2::HAND_POSE_PRIORITY_DEFAULT);
+        FRIKApiV2::inst->registerFrameCallback(
+            TAG_DRAWN,
+            static_cast<std::uint32_t>(FRIKApiV2::FramePhase::AfterWorldFinal),
+            [](std::uint32_t, void*) noexcept {
+                onAfterWorldFinal();
+            },
+            nullptr,
+            FRIKApiV2::HAND_POSE_PRIORITY_DEFAULT);
         logger::info("Hand placement: FRIK {} (API v2.{}){}",
             FRIKApiV2::inst->getModVersion(),
             FRIKApiV2::inst->getVersion(),
@@ -64,6 +81,7 @@ namespace vreload
         _overGrip = overGrip;
         if (!_placing) {
             logger::info("Hand placement: the offhand on the part it holds");
+            _drawnOff = 0.0f;
         }
         _placing = true;
     }
@@ -71,7 +89,7 @@ namespace vreload
     void HandPlacement::release()
     {
         if (_placing) {
-            logger::info("Hand placement: the offhand back to the controller");
+            logger::info("Hand placement: the offhand back to the controller (drawn {:.1f} units off its place at most)", _drawnOff);
         }
         _placing = false;
     }
@@ -123,6 +141,31 @@ namespace vreload
         RE::NiNodeUtils::UpdateTransformsDown(weapon, true);
     }
 
+    void HandPlacement::onAfterWorldFinal()
+    {
+        const auto* weapon = game::getWeaponNode();
+        RE::NiTransform wrist;
+        const auto wand = gunHandWand();
+        if (!weapon || !wand || !FRIKApiV2::inst->getBoneWorldTransform("LArm_Hand", &wrist)) {
+            _drawnWrist.reset();
+            _weaponInWand.reset();
+            return;
+        }
+        _drawnWrist = common::MatrixUtils::worldToLocalTransform(weapon->world, wrist);
+        _weaponInWand = common::MatrixUtils::worldToLocalTransform(*wand, weapon->world);
+        if (_placing && _published) {
+            _drawnOff = (std::max)(_drawnOff, (_drawnWrist->translate - _wristInWeapon.translate).Length());
+        }
+    }
+
+    RE::NiTransform HandPlacement::expectedWeapon(const RE::NiNode* weapon)
+    {
+        // ROCK, holding the gun with both hands, turns and moves it after the arms are solved: where the weapon is now isn't
+        // where it will be drawn. That is as it was drawn last frame, gone along with the gun hand since
+        const auto wand = _overGrip && _weaponInWand ? gunHandWand() : std::nullopt;
+        return wand ? common::MatrixUtils::localToWorldTransform(*wand, *_weaponInWand) : weapon->world;
+    }
+
     void HandPlacement::onBeforeArmSolve()
     {
         // the held hand follows the gun: its place is in the weapon's space, published each frame from where the weapon is
@@ -139,7 +182,7 @@ namespace vreload
             }
             return;
         }
-        const auto world = common::MatrixUtils::localToWorldTransform(weapon->world, _wristInWeapon);
+        const auto world = common::MatrixUtils::localToWorldTransform(expectedWeapon(weapon), _wristInWeapon);
         _published = FRIKApiV2::inst->setHandWorldTransform(TAG, FRIKApiV2::Hand::Offhand, world, _overGrip ? PRIORITY_OVER_GRIP : PRIORITY);
     }
 }

@@ -366,7 +366,11 @@ namespace vreload
         }
         _hammerRounds = snap.ammoCount;
         if (hammer) {
-            if (_scripted.isRunning()) {
+            if (_scripted.isAtHammer(*hammer)) {
+                if (_hammer.isPulledInReload()) {
+                    _scripted.cockHammer();
+                }
+            } else if (_scripted.isRunning()) {
                 // the reload starts with the hammer pulled back, and shows it from there
                 _hammer.clear();
             } else {

@@ -138,6 +138,11 @@ RECIPES.update({
                          move("WeaponBolt", 2.98, 3.11, closes=True, springs=True)],
                "drop": ["WeaponTrigger", "WeaponOptics1", "WeaponOptics2"]},
     "0415B3": {"steps": WESTERN},
+    # the .44 is the same revolver: the hammer, which moves first and last, isn't what opens it
+    "000CE97D": {"steps": [move("WeaponMagazine", 0.642, 0.862, opens=True),
+                           {"kind": "insert", "driver": "", "t0": 0.862, "t1": 2.481, "load": True, "at": [-0.4, 5.7, -1.1]},
+                           move("WeaponMagazine", 2.481, 2.609, closes=True)],
+                 "points": {"WeaponMagazine": [0.453, -1.133, 2.081]}},
     # its cylinder taken by the same spot as the Western's, not by the middle of its whole mesh
     "05221E": {"steps": WESTERN, "points": {"WeaponMagazine": [0.453, -1.133, 2.081]}},
     "01A5BE": {"steps": [move("WeaponExtra1", 0.71, 0.90), eject("WeaponMagazineChild1", 0.94, 1.46), insert("WeaponMagazineChild1", 1.82, 2.30),
@@ -167,6 +172,8 @@ SPRINGS = ("00004822", "000DC8E7", "00024F55", "0015B043")
 # cocking animation (WPNBoltChargeReady.hkx)
 HAMMERS = {"000CE97D": ("WeaponExtra1", "WPNPistolFortyFourReloadCharge"), "0014831B": ("WeaponExtra1", "WPNHandmadePistolRevolverReloadCharge"),
            "0415B3": ("WeaponExtra1", "WPNPistolFortyFourReloadCharge"), "05221E": ("WeaponExtra1", "WPNPistolFortyFourReloadCharge")}
+# when in the animation the hammer is cocked and when it is down, for those whose steps don't move it
+HAMMER_TIMES = {"000CE97D": [0.387, 0.642], "0415B3": [0.393, 0.653], "05221E": [0.391, 0.649]}
 
 
 def lerp(a, b, k):
@@ -315,6 +322,10 @@ def main(argv):
             last["springs"] = True
         if form in HAMMERS:
             script["hammer"], script["hammerSound"] = HAMMERS[form]
+            if form in HAMMER_TIMES:
+                script["hammerTimes"] = HAMMER_TIMES[form]
+            if any(s.get("opens") and s["driver"] == script["hammer"] for s in script["steps"]):
+                raise SystemExit(f"{name}: its hammer can't be what opens it")
         if form in ALSO_FOR:
             script["alsoFor"] = ALSO_FOR[form]
         if form in MAG_FLICKS:

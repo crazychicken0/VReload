@@ -24,7 +24,8 @@ param(
     [switch]$Stop,
     [string]$Instance = 'Fallout 4 VR',
     [string]$Executable = 'f4sevr_loader',
-    [int]$TimeoutSeconds = 300
+    [int]$TimeoutSeconds = 300,
+    [string]$MO2Profile = 'Default'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -127,7 +128,7 @@ if (-not (Get-Process vrserver -ErrorAction SilentlyContinue)) {
 }
 
 $mo2 = Find-MO2
-Start-Process -FilePath $mo2 -ArgumentList "-p", "Default", "`"moshortcut://$($Instance):$Executable`""
+Start-Process -FilePath $mo2 -ArgumentList "-p", $MO2Profile, "`"moshortcut://$($Instance):$Executable`""
 "Launched '$Executable' through MO2; waiting for the game..."
 
 $deadline = (Get-Date).AddSeconds($TimeoutSeconds)

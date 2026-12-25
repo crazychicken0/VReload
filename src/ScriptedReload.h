@@ -96,6 +96,10 @@ namespace vreload
             return _running && _canFire;
         }
 
+        // the step now is a revolver's hammer, which the gun hand can cock too (cockHammer), until it is done
+        [[nodiscard]] bool isAtHammer(const ReloadScript& script) const;
+        void cockHammer();
+
         // its rounds go in one at a time with nothing to open first
         [[nodiscard]] static bool hasLoadingGate(const ReloadScript& script);
 

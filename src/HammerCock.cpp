@@ -93,17 +93,7 @@ namespace vreload
             _waitForTrigger = false;
         }
 
-        const auto& binding = g_config.cockHammerBinding;
-        const bool isStick = binding.type == input::ActivationType::AxisDirection;
-        const float along = isStick ? stickAlong(binding) : 0.0f;
-        // hidden from the game the whole time the hammer is down, before it's pulled (the game reads the stick on its own
-        // thread: hidden only once it's seen pulled, a quick pull already made the player crouch), and until let go once
-        // cocked; pushed another way it's the game's, so the player can still turn
-        if (isStick) {
-            suppressInput(_down ? !isStickElsewhere(binding, along) : _suppressed && along > STICK_TAKEN);
-        } else {
-            suppressInput(_down);
-        }
+        const bool pulled = readInput(_down);
         if (!_down) {
             return;
         }
@@ -114,13 +104,6 @@ namespace vreload
             cock(script, "fanned with the offhand");
             input::haptics().trigger(input::Hand::Offhand, input::HapticPattern::Click);
             return;
-        }
-        bool pulled = false;
-        if (isStick) {
-            _ready = _ready || along < STICK_TAKEN;
-            pulled = _ready && along > STICK_PULLED;
-        } else {
-            pulled = input::controllers().check(binding);
         }
         if (pulled) {
             _waitForTrigger = input::controllers().isPressHeldDown(input::Hand::Primary, vr::k_EButton_SteamVR_Trigger);
@@ -133,6 +116,42 @@ namespace vreload
         if (g_config.showHints && spur) {
             showHint(script, *spur);
         }
+    }
+
+    bool HammerCock::readInput(const bool wanted)
+    {
+        const auto& binding = g_config.cockHammerBinding;
+        const bool isStick = binding.type == input::ActivationType::AxisDirection;
+        const float along = isStick ? stickAlong(binding) : 0.0f;
+        // hidden from the game the whole time the hammer is down, before it's pulled (the game reads the stick on its own
+        // thread: hidden only once it's seen pulled, a quick pull already made the player crouch), and until let go once
+        // cocked; pushed another way it's the game's, so the player can still turn
+        if (isStick) {
+            suppressInput(wanted ? !isStickElsewhere(binding, along) : _suppressed && along > STICK_TAKEN);
+        } else {
+            suppressInput(wanted);
+        }
+        if (!wanted) {
+            return false;
+        }
+        if (!isStick) {
+            return input::controllers().check(binding);
+        }
+        _ready = _ready || along < STICK_TAKEN;
+        return _ready && along > STICK_PULLED;
+    }
+
+    bool HammerCock::isPulledInReload()
+    {
+        if (_down) {
+            clear(); // the reload shows the hammer itself
+        }
+        if (!readInput(true)) {
+            return false;
+        }
+        // a trigger held through it would fire as the reload ends
+        _waitForTrigger = input::controllers().isPressHeldDown(input::Hand::Primary, vr::k_EButton_SteamVR_Trigger);
+        return true;
     }
 
     void HammerCock::cock(const ReloadScript& script, const std::string_view how)

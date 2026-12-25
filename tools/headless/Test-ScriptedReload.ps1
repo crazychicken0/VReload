@@ -26,6 +26,8 @@ param(
     [switch]$Flick,
     # close the gun's last step with a slap of the open offhand, no grip (a laser rifle's latch, its step's "slap")
     [switch]$Slap,
+    # cock a revolver's hammer (this part of the gun) at the end of the reload with the gun hand's stick, not the offhand
+    [string]$StickAt = '',
     # print how far the palm misses each target
     [switch]$ShowMiss,
     # a magazine gun's own reload (bScriptedReloads on, bScriptedReloadsForMagazines off) after it's fired dry: eject,
@@ -207,6 +209,13 @@ function Complete-Steps([int]$Seconds)
             }
             $handWorld = Get-Add $handWorld @(0, 0, 26)
             Set-LeftHand $handWorld
+            continue
+        }
+        if ($StickAt -and $s.driver -eq $StickAt -and $s.closes) {
+            Write-Host "  the stick back, hidden from the game: $($state.hammer.inputHidden)"
+            Set-LeftGrip $false
+            Invoke-Devbench 'input' @{ action = 'press'; owner = $owner; hand = 'primary'; stick = @(0, -1); durationMs = 400 } | Out-Null
+            Start-Sleep -Milliseconds 900
             continue
         }
         # a slide pulled back: let go, and its spring does the rest
